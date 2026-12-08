@@ -27,7 +27,9 @@ pip install -U https://github.com/openUC2/imswitchclient/archive/refs/heads/main
 ```
 
 Needs imswitchclient newer than 0.1.7 (`recordingManager.snapAndWait`), plus numpy, matplotlib
-and tifffile, which ImSwitch already ships. Open the notebooks from this folder so
+and tifffile, which ImSwitch already ships. The shutter turret is an ImSwitch macro
+(`bp.ShutterTurret`, `bp.run_macro`): with an imswitchclient that has `aufgabenManager` the
+values are checked before they are sent, older clients call the REST endpoints directly. Open the notebooks from this folder so
 `import biophoton` finds `biophoton.py`. Each notebook starts with `DRY_RUN = True`: three
 short frames through the whole chain. Set it to `False` for the real run.
 
