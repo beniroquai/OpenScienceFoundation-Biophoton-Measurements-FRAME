@@ -226,11 +226,128 @@ def test_slider_and_pumps():
         raise AssertionError("sample-plane reference accepted with the beta light on the slider")
 
 
+def auto_settings(camera, **extra):
+    return {"full_scale_adu": slim.CAMERAS[camera]["full_scale_adu"], "start_ms": 100, **extra}
+
+
+def test_turret_auto_ladder():
+    """Beta light in the turret, longest exposure found by the camera, ladder spread evenly:
+    the top of the beta light lands near 70 % of the range and the PTC still gives the gain."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for camera in ("toupcam", "andor"):
+            sim = slim.Simulator(camera, seed=11)
+            steps = slim.calibration_schedule(None, n_frames=8, n_bias=20,
+                                              beta_in_shutter=True, auto=auto_settings(camera))
+            assert not any(s.get("prompt") for s in steps), steps
+            run, _, _ = run_protocol(sim, camera, "S1_calibration", steps, tmp,
+                                     kind="slim_calibration", analysis={"pixel_step": 1})
+            cfg = slim.bp.load_config(run.dir)
+            ae = cfg["auto_exposure"]
+            assert ae["converged"] and abs(ae["fraction"] - 0.7) < 0.08, ae
+            frames = slim.bp.read_table(run.dir / "frames.csv")
+            labels = frames["label"].astype(str)
+            light = sorted(set(frames["exposure_ms"][labels == "ptc_light"]))
+            dark = sorted(set(frames["exposure_ms"][labels == "ptc_dark"]))
+            assert light == dark and len(light) == 6, (light, dark)
+            steps_ms = np.diff([0] + light)          # linear: equal steps from zero
+            assert np.ptp(steps_ms) <= 0.02 * light[-1], light
+            assert light[-1] == ae["exposure_ms"], (light, ae)
+            proto = slim.read_protocol(run.dir)
+            assert "beta" in set(proto["value"].astype(str)), "light frames not at the beta slot"
+            s = slim.redraw(run.dir)
+            assert abs(s["adu_per_e"] / sim.model["adu_per_e"] - 1) < 0.05, (camera, s["adu_per_e"])
+            print(f"{camera}: longest {ae['exposure_ms']:g} ms at {ae['fraction']:.0%} after "
+                  f"{len(ae['iterations'])} frames, ladder {light}, {s['adu_per_e']:.1f} ADU/e- "
+                  f"(true {sim.model['adu_per_e']})")
+            time.sleep(1.1)
+
+
+def test_leaf_run_calibrates_itself():
+    """S2 with the turret: shut (bias) -> beta ladder -> the leaf run. The run's own ladder gives
+    e-/ADU, the leaf analysis ignores the calibration frames, S3 uses the run's gain."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sim = slim.Simulator("toupcam", seed=12, afterglow=0)
+        cal = slim.calibration_schedule(None, n_frames=8, n_bias=10, beta_in_shutter=True,
+                                        auto=auto_settings("toupcam"))
+        steps = slim.leaf_schedule(1200, 2, 2, dark_every=3, calibration=cal)
+        assert steps[0]["label"] == "fill" and steps[1]["label"] == "bias", steps[:2]
+        run, _, _ = run_protocol(sim, "toupcam", "S2_leaf_water_h2o2", steps, tmp,
+                                 kind="slim_leaf", condition="leaf", sample={"id": "self_cal"},
+                                 optics={"name": "test", "magnification": 1},
+                                 analysis={"e_per_adu": None, "pixel_step": 1})
+        slim.bp.set_rois(run.dir, sim.rois)
+        s = slim.redraw(run.dir)
+        true_e = 1 / sim.model["adu_per_e"]
+        assert abs(s["calibration_e_per_adu"] / true_e - 1) < 0.05, s["calibration_e_per_adu"]
+        assert s["frames_dark"] == 2 + 2 + 2, s          # only the leaf darks, not ptc_dark/bias
+        base, resp = expected_leaf_rates(sim, sim.rois["sample"])
+        assert abs(s["sample_baseline_e"] / base - 1) < 0.12, (s["sample_baseline_e"], base)
+        assert abs(s["sample_ratio"] / (resp / base) - 1) < 0.1, (s["sample_ratio"], resp / base)
+        _, leaves = slim.collect(tmp, include_dry=True)
+        assert leaves[0]["calibration"] == "in-run beta ladder", leaves[0]
+        assert (run.dir / "figures" / "calibration_ptc.png").exists()
+        print(f"self-calibrated leaf run: {1 / s['calibration_e_per_adu']:.1f} ADU/e- (true "
+              f"{sim.model['adu_per_e']}), ratio {s['sample_ratio']:.2f} (true {resp / base:.2f})")
+
+
+class AufgabenServer:
+    """Stands in for ImSwitch's AufgabenController: one turret macro, records every run."""
+
+    base_uri = "http://test/imswitch/api"
+    MACRO = {"name": "Shutter_turret", "title": "Shutter turret", "parameters": {
+        "position": {"type": "choice", "default": "shut", "choices": ["open", "beta", "shut"]}}}
+
+    def __init__(self, fail_first=0):
+        self.runs, self.fail_first, self.n = [], fail_first, 0
+
+    def post_json(self, url, payload=None, **kwargs):
+        assert url.endswith("/AufgabenController/runAufgabenMacro"), url
+        self.n += 1
+        if self.n <= self.fail_first:
+            raise RuntimeError("409 A job is already running")
+        self.runs.append(payload)
+        return {"run_id": f"r{len(self.runs)}", "folder": None}
+
+    def get_json(self, url, payload=None, **kwargs):
+        if url.endswith("/listAufgabenMacros"):
+            return [self.MACRO]
+        assert url.endswith("/getAufgabenStatus"), url
+        return {"run_id": f"r{len(self.runs)}", "state": "finished", "elapsed_s": 2.1}
+
+
+def test_turret_macro():
+    """ShutterTurret runs the ImSwitch macro with the slot name (REST, no aufgabenManager) and
+    tries again after a refusal; check() catches a missing macro before a run starts."""
+    server = AufgabenServer(fail_first=1)
+    turret = slim.bp.ShutterTurret(server, log=QUIET).check()
+    shutter = slim.turret_shutter(turret, settle_s=0, log=QUIET)
+    for state in ("closed", "beta", "open", "open"):
+        shutter.set(state)
+    assert [r["parameters"] for r in server.runs] == [{"position": p} for p in
+                                                      ("shut", "beta", "open")], server.runs
+    assert turret.position == "open" and server.n == 4      # one refused, three moves
+    for bad in (slim.bp.ShutterTurret(server, macro="Shutter", log=QUIET),
+                slim.bp.ShutterTurret(server, parameter="slot", log=QUIET)):
+        try:
+            bad.check()
+        except ValueError as e:
+            print("check:", e)
+        else:
+            raise AssertionError("check() accepted a missing macro or parameter")
+    try:
+        slim.Shutter("callable", turret.open, turret.dark, log=QUIET).set("beta")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a shutter without beta_fn moved to beta")
+
+
 if __name__ == "__main__":
     import matplotlib
     matplotlib.use("Agg")
     tests = [test_leaf_schedule, test_calibration, test_leaf_run_interleaved_darks_with_drift,
-             test_controls_and_summary, test_operator_in_background, test_slider_and_pumps]
+             test_controls_and_summary, test_operator_in_background, test_slider_and_pumps,
+             test_turret_auto_ladder, test_leaf_run_calibrates_itself, test_turret_macro]
     failed = 0
     for t in tests:
         try:
