@@ -582,7 +582,7 @@ def prepare(client, camera, experiment, run_name, dry_run=False, data_root=DATA_
     run.log(f"camera read back: {readback}")
     run.update_config(experiment=experiment, server=client.base_uri, detector=detector,
                       camera=camera, camera_preset=preset, camera_readback=readback,
-                      dry_run=dry_run, **config)
+                      dry_run=dry_run, software=bp.software_versions(client), **config)
     run.save_json("camera_start.json", bp.parameters(client, detector)[1])
     env = bp.EnvLogger(run.dir / "environment.csv",
                        bp.env_sources(client, detector, camera, list(other_servers)),

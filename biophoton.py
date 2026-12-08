@@ -4,7 +4,7 @@ Every run gets one folder that holds everything needed to redraw it later::
 
     data/<experiment>/<YYYY-MM-DD_HH-MM-SS>_<name>/
         README.md         summary, settings and figures (rewritten by redraw())
-        config.json       notebook settings, sample, camera read-back
+        config.json       notebook settings, sample, camera read-back, software versions
         frames.csv        one row per acquired frame
         analysis.csv      per-frame results of the last redraw()
         environment.csv   camera sensor + enclosure temperature, humidity, light
@@ -44,15 +44,65 @@ TERMINAL_MMCORE_STATES = ("done", "error", "cancelled", "timeout", "unknown")
 # --------------------------------------------------------------------------------------------
 # ImSwitch access
 # --------------------------------------------------------------------------------------------
-def connect(url=None, port=80):
-    """ImSwitchClient for `url` (None: $IMSWITCH_API_URL, else localhost:8001)."""
-    import imswitchclient.ImSwitchClient as imc
-    client = imc.ImSwitchClient(url, port=port)
+# imswitchclient 0.3 brought connect() (finds port and path), errors with the server's
+# reason, and aufgabenManager (macros). Older clients still work, with a warning.
+IMSWITCHCLIENT_MIN = "0.3.0"
+_UPGRADE = ('pip install -U "imswitchclient>=0.3.0" (or, before its release: pip install -U '
+            'https://github.com/openUC2/imswitchclient/archive/refs/heads/main.zip)')
+
+
+def _imswitchclient_version():
+    import imswitchclient
+    if hasattr(imswitchclient, "connect"):           # 0.3+: __version__ is right
+        return imswitchclient.__version__
+    try:                                             # older ones carried a stale __version__
+        from importlib.metadata import version
+        return version("imswitchclient")
+    except Exception:
+        return getattr(imswitchclient, "__version__", None)
+
+
+def connect(url=None, port=None):
+    """ImSwitchClient for `url`: the address of ImSwitch in the browser, or just its host
+    (None: $IMSWITCH_API_URL, which ImSwitch sets for its own notebooks, else localhost).
+
+    imswitchclient >= 0.3 finds the port and path itself (80 behind Docker on a Raspberry
+    Pi, 8001 for ImSwitch started on a computer). `port` is only a first guess for an
+    address without one.
+    """
+    import re
+    import warnings
+
+    import imswitchclient
+    if url and port is not None and not re.match(r"^([a-z]+://)?[^/]+:\d+", url):
+        url = f"{url.rstrip('/')}:{port}"
+    if hasattr(imswitchclient, "connect"):
+        client = imswitchclient.connect(url)
+    else:
+        warnings.warn(f"imswitchclient {_imswitchclient_version()} is older than "
+                      f"{IMSWITCHCLIENT_MIN}; update it: {_UPGRADE}", stacklevel=2)
+        import imswitchclient.ImSwitchClient as imc
+        client = imc.ImSwitchClient(url, port=80 if port is None else port)   # as before 0.3
     if not hasattr(client.recordingManager, "snapAndWait"):
-        raise ImportError("imswitchclient is too old (no recordingManager.snapAndWait), update it: "
-                          "pip install -U https://github.com/openUC2/imswitchclient/archive/"
-                          "refs/heads/main.zip")
+        raise ImportError(f"imswitchclient is too old (no recordingManager.snapAndWait), "
+                          f"update it: {_UPGRADE}")
     return client
+
+
+def software_versions(client=None):
+    """What a run was taken with: imswitchclient, the ImSwitch server, Python, numpy."""
+    import platform
+    out = {"python": platform.python_version(), "numpy": np.__version__}
+    try:
+        out["imswitchclient"] = _imswitchclient_version()
+    except Exception:
+        out["imswitchclient"] = None
+    if client is not None and hasattr(client, "get_json") and hasattr(client, "base_uri"):
+        try:
+            out["imswitch"] = client.get_json(f"{client.base_uri}/version", timeout=5).get("version")
+        except Exception:
+            out["imswitch"] = None
+    return out
 
 
 def _flat(tree):
