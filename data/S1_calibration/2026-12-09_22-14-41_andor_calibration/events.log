@@ -1,0 +1,247 @@
+2026-12-09 22:14:41  run folder /Users/bene/Downloads/OpenScienceFoundation-Biophoton-Measurements-FRAME/data/S1_calibration/2026-12-09_22-14-41_andor_calibration
+2026-12-09 22:14:47  camera read back: {'output_amplifier': 'Electron Multiplying', 'readout_rate': '1 MHz', 'gain': 300, 'binning': 4, 'cooler': True, 'target_temperature': -60}
+2026-12-09 22:14:49  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:50  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:51  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:52  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:53  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:54  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:55  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:56  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:57  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:58  waiting for sensor to reach -60 °C, current -79.8 °C   
+2026-12-09 22:14:59  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:00  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:01  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:02  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:03  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:04  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:05  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:06  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:07  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:08  waiting for sensor to reach -60 °C, current -75.4 °C   
+2026-12-09 22:15:09  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:10  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:11  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:12  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:13  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:14  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:15  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:16  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:17  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:18  waiting for sensor to reach -60 °C, current -68.9 °C   
+2026-12-09 22:15:20  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:21  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:22  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:23  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:24  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:25  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:26  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:27  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:28  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:29  waiting for sensor to reach -60 °C, current -61.4 °C   
+2026-12-09 22:15:30  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:31  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:32  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:33  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:34  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:35  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:36  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:37  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:38  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:39  waiting for sensor to reach -60 °C, current -58.5 °C   
+2026-12-09 22:15:40  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:41  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:42  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:43  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:44  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:45  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:46  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:47  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:48  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:49  waiting for sensor to reach -60 °C, current -58.3 °C   
+2026-12-09 22:15:51  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:52  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:53  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:54  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:55  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:56  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:57  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:58  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:15:59  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:16:00  waiting for sensor to reach -60 °C, current -58.9 °C   
+2026-12-09 22:16:01  sensor at -59.2 °C
+2026-12-09 22:16:01  settling 1 min at the set point
+2026-12-09 22:17:05  turret shut (3.758 s)
+2026-12-09 22:17:07  shutter closed
+2026-12-09 22:17:12  turret beta (3.065 s)
+2026-12-09 22:17:14  shutter beta
+2026-12-09 22:17:16  auto exposure 10 ms: 99.5 % at 11729 ADU (15% of the range above 2098)
+2026-12-09 22:17:17  auto exposure 46.1 ms: 99.5 % at 11808 ADU (15% of the range above 2098)
+2026-12-09 22:17:19  auto exposure 211 ms: 99.5 % at 11808 ADU (15% of the range above 2098)
+2026-12-09 22:17:20  auto exposure 965 ms: 99.5 % at 11808 ADU (15% of the range above 2098)
+2026-12-09 22:17:34  auto exposure 4410 ms: 99.5 % at 65383 ADU (100% of the range above 2098)
+2026-12-09 22:17:40  auto exposure 3090 ms: 99.5 % at 65400 ADU (100% of the range above 2098)
+2026-12-09 22:17:46  auto exposure 2170 ms: 99.5 % at 65398 ADU (100% of the range above 2098)
+2026-12-09 22:17:51  auto exposure 1520 ms: 99.5 % at 65405 ADU (100% of the range above 2098)
+2026-12-09 22:17:51  WARNING auto exposure did not reach 70% of the range, using 1070 ms
+2026-12-09 22:17:56  turret shut (3.779 s)
+2026-12-09 22:17:58  shutter closed
+2026-12-09 22:17:58  step 0 'bias': 0.001 s frames, 20 of them
+2026-12-09 22:18:04  saved bias_0000 (0.001 s, median 551.0)
+2026-12-09 22:18:09  saved bias_0001 (0.001 s, median 553.0)
+2026-12-09 22:18:14  saved bias_0002 (0.001 s, median 556.0)
+2026-12-09 22:18:20  saved bias_0003 (0.001 s, median 553.0)
+2026-12-09 22:18:25  saved bias_0004 (0.001 s, median 544.0)
+2026-12-09 22:18:30  saved bias_0005 (0.001 s, median 553.0)
+2026-12-09 22:18:36  saved bias_0006 (0.001 s, median 551.0)
+2026-12-09 22:18:41  saved bias_0007 (0.001 s, median 548.0)
+2026-12-09 22:18:46  saved bias_0008 (0.001 s, median 552.0)
+2026-12-09 22:18:52  saved bias_0009 (0.001 s, median 557.0)
+2026-12-09 22:18:57  saved bias_0010 (0.001 s, median 554.0)
+2026-12-09 22:19:03  saved bias_0011 (0.001 s, median 548.0)
+2026-12-09 22:19:08  saved bias_0012 (0.001 s, median 554.0)
+2026-12-09 22:19:13  saved bias_0013 (0.001 s, median 552.0)
+2026-12-09 22:19:19  saved bias_0014 (0.001 s, median 556.0)
+2026-12-09 22:19:24  saved bias_0015 (0.001 s, median 550.0)
+2026-12-09 22:19:29  saved bias_0016 (0.001 s, median 552.0)
+2026-12-09 22:19:35  saved bias_0017 (0.001 s, median 555.0)
+2026-12-09 22:19:40  saved bias_0018 (0.001 s, median 545.0)
+2026-12-09 22:19:45  saved bias_0019 (0.001 s, median 553.0)
+2026-12-09 22:19:54  turret beta (3.059 s)
+2026-12-09 22:19:56  shutter beta
+2026-12-09 22:20:02  auto exposure 10 ms: 99.5 % at 11179 ADU (16% of the range above 652)
+2026-12-09 22:20:08  auto exposure 43.1 ms: 99.5 % at 38236 ADU (58% of the range above 652)
+2026-12-09 22:20:13  auto exposure 52.1 ms: 99.5 % at 45732 ADU (69% of the range above 652)
+2026-12-09 22:20:14  step 2 'ptc_light': 0.00868 s frames, 8 of them
+2026-12-09 22:20:19  saved ptc_light_0020 (0.00868 s, median 2413.0)
+2026-12-09 22:20:25  saved ptc_light_0021 (0.00868 s, median 2405.0)
+2026-12-09 22:20:30  saved ptc_light_0022 (0.00868 s, median 2410.0)
+2026-12-09 22:20:36  saved ptc_light_0023 (0.00868 s, median 2407.0)
+2026-12-09 22:20:41  saved ptc_light_0024 (0.00868 s, median 2409.0)
+2026-12-09 22:20:46  saved ptc_light_0025 (0.00868 s, median 2408.0)
+2026-12-09 22:20:52  saved ptc_light_0026 (0.00868 s, median 2414.0)
+2026-12-09 22:20:57  saved ptc_light_0027 (0.00868 s, median 2405.0)
+2026-12-09 22:21:01  turret shut (3.767 s)
+2026-12-09 22:21:03  shutter closed
+2026-12-09 22:21:04  step 3 'ptc_dark': 0.00868 s frames, 8 of them
+2026-12-09 22:21:09  saved ptc_dark_0028 (0.00868 s, median 635.0)
+2026-12-09 22:21:14  saved ptc_dark_0029 (0.00868 s, median 634.0)
+2026-12-09 22:21:20  saved ptc_dark_0030 (0.00868 s, median 633.0)
+2026-12-09 22:21:25  saved ptc_dark_0031 (0.00868 s, median 636.0)
+2026-12-09 22:21:30  saved ptc_dark_0032 (0.00868 s, median 638.0)
+2026-12-09 22:21:36  saved ptc_dark_0033 (0.00868 s, median 637.0)
+2026-12-09 22:21:41  saved ptc_dark_0034 (0.00868 s, median 639.0)
+2026-12-09 22:21:46  saved ptc_dark_0035 (0.00868 s, median 636.0)
+2026-12-09 22:21:50  turret beta (3.057 s)
+2026-12-09 22:21:52  shutter beta
+2026-12-09 22:21:52  step 4 'ptc_light': 0.0174 s frames, 8 of them
+2026-12-09 22:21:57  saved ptc_light_0036 (0.0174 s, median 3224.0)
+2026-12-09 22:22:03  saved ptc_light_0037 (0.0174 s, median 3231.0)
+2026-12-09 22:22:09  saved ptc_light_0038 (0.0174 s, median 3230.0)
+2026-12-09 22:22:14  saved ptc_light_0039 (0.0174 s, median 3248.5)
+2026-12-09 22:22:19  saved ptc_light_0040 (0.0174 s, median 3217.0)
+2026-12-09 22:22:25  saved ptc_light_0041 (0.0174 s, median 3225.0)
+2026-12-09 22:22:30  saved ptc_light_0042 (0.0174 s, median 3236.0)
+2026-12-09 22:22:35  saved ptc_light_0043 (0.0174 s, median 3227.0)
+2026-12-09 22:22:39  turret shut (3.749 s)
+2026-12-09 22:22:41  shutter closed
+2026-12-09 22:22:42  step 5 'ptc_dark': 0.0174 s frames, 8 of them
+2026-12-09 22:22:47  saved ptc_dark_0044 (0.0174 s, median 733.0)
+2026-12-09 22:22:53  saved ptc_dark_0045 (0.0174 s, median 733.0)
+2026-12-09 22:22:58  saved ptc_dark_0046 (0.0174 s, median 729.0)
+2026-12-09 22:23:03  saved ptc_dark_0047 (0.0174 s, median 726.0)
+2026-12-09 22:23:08  saved ptc_dark_0048 (0.0174 s, median 729.0)
+2026-12-09 22:23:14  saved ptc_dark_0049 (0.0174 s, median 731.0)
+2026-12-09 22:23:19  saved ptc_dark_0050 (0.0174 s, median 727.0)
+2026-12-09 22:23:24  saved ptc_dark_0051 (0.0174 s, median 731.0)
+2026-12-09 22:23:28  turret beta (3.076 s)
+2026-12-09 22:23:30  shutter beta
+2026-12-09 22:23:30  step 6 'ptc_light': 0.0261 s frames, 8 of them
+2026-12-09 22:23:37  saved ptc_light_0052 (0.0261 s, median 4334.0)
+2026-12-09 22:23:42  saved ptc_light_0053 (0.0261 s, median 4343.5)
+2026-12-09 22:23:47  saved ptc_light_0054 (0.0261 s, median 4315.0)
+2026-12-09 22:23:52  saved ptc_light_0055 (0.0261 s, median 4317.0)
+2026-12-09 22:23:58  saved ptc_light_0056 (0.0261 s, median 4309.0)
+2026-12-09 22:24:03  saved ptc_light_0057 (0.0261 s, median 4316.5)
+2026-12-09 22:24:08  saved ptc_light_0058 (0.0261 s, median 4326.5)
+2026-12-09 22:24:14  saved ptc_light_0059 (0.0261 s, median 4318.5)
+2026-12-09 22:24:18  turret shut (3.782 s)
+2026-12-09 22:24:20  shutter closed
+2026-12-09 22:24:20  step 7 'ptc_dark': 0.0261 s frames, 8 of them
+2026-12-09 22:24:26  saved ptc_dark_0060 (0.0261 s, median 822.0)
+2026-12-09 22:24:31  saved ptc_dark_0061 (0.0261 s, median 825.0)
+2026-12-09 22:24:36  saved ptc_dark_0062 (0.0261 s, median 817.0)
+2026-12-09 22:24:42  saved ptc_dark_0063 (0.0261 s, median 818.0)
+2026-12-09 22:24:47  saved ptc_dark_0064 (0.0261 s, median 821.0)
+2026-12-09 22:24:52  saved ptc_dark_0065 (0.0261 s, median 824.0)
+2026-12-09 22:24:57  saved ptc_dark_0066 (0.0261 s, median 820.0)
+2026-12-09 22:25:03  saved ptc_dark_0067 (0.0261 s, median 824.0)
+2026-12-09 22:25:06  turret beta (3.039 s)
+2026-12-09 22:25:08  shutter beta
+2026-12-09 22:25:09  step 8 'ptc_light': 0.0347 s frames, 8 of them
+2026-12-09 22:25:15  saved ptc_light_0068 (0.0347 s, median 4439.0)
+2026-12-09 22:25:20  saved ptc_light_0069 (0.0347 s, median 4417.5)
+2026-12-09 22:25:25  saved ptc_light_0070 (0.0347 s, median 4439.0)
+2026-12-09 22:25:31  saved ptc_light_0071 (0.0347 s, median 4403.0)
+2026-12-09 22:25:36  saved ptc_light_0072 (0.0347 s, median 4440.0)
+2026-12-09 22:25:41  saved ptc_light_0073 (0.0347 s, median 4460.0)
+2026-12-09 22:25:47  saved ptc_light_0074 (0.0347 s, median 4424.5)
+2026-12-09 22:25:52  saved ptc_light_0075 (0.0347 s, median 4408.5)
+2026-12-09 22:25:56  turret shut (3.751 s)
+2026-12-09 22:25:58  shutter closed
+2026-12-09 22:25:58  step 9 'ptc_dark': 0.0347 s frames, 8 of them
+2026-12-09 22:26:04  saved ptc_dark_0076 (0.0347 s, median 911.0)
+2026-12-09 22:26:09  saved ptc_dark_0077 (0.0347 s, median 908.0)
+2026-12-09 22:26:14  saved ptc_dark_0078 (0.0347 s, median 915.0)
+2026-12-09 22:26:20  saved ptc_dark_0079 (0.0347 s, median 909.0)
+2026-12-09 22:26:25  saved ptc_dark_0080 (0.0347 s, median 914.0)
+2026-12-09 22:26:30  saved ptc_dark_0081 (0.0347 s, median 911.0)
+2026-12-09 22:26:36  saved ptc_dark_0082 (0.0347 s, median 913.0)
+2026-12-09 22:26:41  saved ptc_dark_0083 (0.0347 s, median 916.0)
+2026-12-09 22:26:44  turret beta (3.078 s)
+2026-12-09 22:26:46  shutter beta
+2026-12-09 22:26:47  step 10 'ptc_light': 0.0434 s frames, 8 of them
+2026-12-09 22:26:52  saved ptc_light_0084 (0.0434 s, median 5628.5)
+2026-12-09 22:26:57  saved ptc_light_0085 (0.0434 s, median 5636.5)
+2026-12-09 22:27:03  saved ptc_light_0086 (0.0434 s, median 5653.5)
+2026-12-09 22:27:08  saved ptc_light_0087 (0.0434 s, median 5603.0)
+2026-12-09 22:27:14  saved ptc_light_0088 (0.0434 s, median 5621.5)
+2026-12-09 22:27:19  saved ptc_light_0089 (0.0434 s, median 5631.0)
+2026-12-09 22:27:24  saved ptc_light_0090 (0.0434 s, median 5634.0)
+2026-12-09 22:27:30  saved ptc_light_0091 (0.0434 s, median 5623.0)
+2026-12-09 22:27:34  turret shut (3.742 s)
+2026-12-09 22:27:36  shutter closed
+2026-12-09 22:27:36  step 11 'ptc_dark': 0.0434 s frames, 8 of them
+2026-12-09 22:27:41  saved ptc_dark_0092 (0.0434 s, median 1004.0)
+2026-12-09 22:27:47  saved ptc_dark_0093 (0.0434 s, median 1004.0)
+2026-12-09 22:27:52  saved ptc_dark_0094 (0.0434 s, median 1005.0)
+2026-12-09 22:27:57  saved ptc_dark_0095 (0.0434 s, median 1007.0)
+2026-12-09 22:28:03  saved ptc_dark_0096 (0.0434 s, median 1002.0)
+2026-12-09 22:28:08  saved ptc_dark_0097 (0.0434 s, median 1008.0)
+2026-12-09 22:28:13  saved ptc_dark_0098 (0.0434 s, median 1004.0)
+2026-12-09 22:28:19  saved ptc_dark_0099 (0.0434 s, median 1007.0)
+2026-12-09 22:28:22  turret beta (3.057 s)
+2026-12-09 22:28:24  shutter beta
+2026-12-09 22:28:25  step 12 'ptc_light': 0.0521 s frames, 8 of them
+2026-12-09 22:28:30  saved ptc_light_0100 (0.0521 s, median 6568.0)
+2026-12-09 22:28:35  saved ptc_light_0101 (0.0521 s, median 6541.0)
+2026-12-09 22:28:40  saved ptc_light_0102 (0.0521 s, median 6585.5)
+2026-12-09 22:28:47  saved ptc_light_0103 (0.0521 s, median 6576.5)
+2026-12-09 22:28:52  saved ptc_light_0104 (0.0521 s, median 6567.5)
+2026-12-09 22:28:57  saved ptc_light_0105 (0.0521 s, median 6609.0)
+2026-12-09 22:29:03  saved ptc_light_0106 (0.0521 s, median 6616.0)
+2026-12-09 22:29:08  saved ptc_light_0107 (0.0521 s, median 6544.0)
+2026-12-09 22:29:12  turret shut (3.754 s)
+2026-12-09 22:29:14  shutter closed
+2026-12-09 22:29:14  step 13 'ptc_dark': 0.0521 s frames, 8 of them
+2026-12-09 22:29:20  saved ptc_dark_0108 (0.0521 s, median 1099.0)
+2026-12-09 22:29:25  saved ptc_dark_0109 (0.0521 s, median 1102.0)
+2026-12-09 22:29:30  saved ptc_dark_0110 (0.0521 s, median 1103.0)
+2026-12-09 22:29:36  saved ptc_dark_0111 (0.0521 s, median 1101.0)
+2026-12-09 22:29:41  saved ptc_dark_0112 (0.0521 s, median 1104.0)
+2026-12-09 22:29:46  saved ptc_dark_0113 (0.0521 s, median 1099.0)
+2026-12-09 22:29:51  saved ptc_dark_0114 (0.0521 s, median 1102.0)
+2026-12-09 22:29:57  saved ptc_dark_0115 (0.0521 s, median 1097.0)
+2026-12-09 22:29:57  acquisition done: 116 frames
+2026-12-09 22:29:57  run finished

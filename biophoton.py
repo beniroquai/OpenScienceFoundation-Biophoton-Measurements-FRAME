@@ -227,7 +227,9 @@ def wait_for_temperature(client, detector, target_c, tolerance_c=1.0, timeout_s=
         if time.time() > t_end:
             log(f"WARNING cooldown timed out at {temp:.1f} °C (target {target_c} °C), continuing")
             return temp
-        time.sleep(poll_s)
+        for i in range(10):
+            log(f"\rwaiting for sensor to reach {target_c} °C, current {temp:.1f} °C   ")
+            time.sleep(poll_s/10)
 
 
 def prompt(message, dry_run=False, log=None):
@@ -244,7 +246,16 @@ def prompt(message, dry_run=False, log=None):
 
 def snap_recording(client, name, stop_event=None, poll_s=5, on_progress=None):
     """One fresh exposure through RecordingController (ToupTek, Andor via andor-server, Hik,
-    virtual); server path."""
+    virtual); server path.
+
+    Stops a running live view first: ImSwitch then saves the latest streamed frame instead of a
+    new exposure, i.e. duplicates and frames from before the last exposure or shutter change.
+    """
+    live = f"{client.base_uri}/LiveViewController"
+    if client.get_json(f"{live}/getLiveViewActive") is True:
+        for detector in client.settingsManager.getDetectorNames():
+            client.get_json(f"{live}/stopLiveView", payload={"detectorName": detector})
+        print("live view stopped: snaps need fresh exposures")
     result = client.recordingManager.snapAndWait(name, return_preview=False, poll=poll_s,
                                                  on_progress=on_progress, stop_event=stop_event)
     return result.get("relativeFilePath")
