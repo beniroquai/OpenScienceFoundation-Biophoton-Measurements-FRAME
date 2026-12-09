@@ -23,13 +23,23 @@ E1-E4 log their own camera and the enclosure sensors (SHT45, TSL2591) into their
 ## Setup
 
 ```bash
+pip install -U "imswitchclient>=0.3.0"
+# before 0.3.0 is on PyPI:
 pip install -U https://github.com/openUC2/imswitchclient/archive/refs/heads/main.zip
 ```
 
-Needs imswitchclient newer than 0.1.7 (`recordingManager.snapAndWait`), plus numpy, matplotlib
-and tifffile, which ImSwitch already ships. Open the notebooks from this folder so
-`import biophoton` finds `biophoton.py`. Each notebook starts with `DRY_RUN = True`: three
-short frames through the whole chain. Set it to `False` for the real run.
+Needs imswitchclient 0.3.0 or newer, plus numpy, matplotlib and tifffile, which ImSwitch
+already ships. With 0.3, `bp.connect` takes the address of ImSwitch in the browser or just
+its host (`bp.connect("192.168.178.50")`) and finds the port itself: 80 behind Docker on a
+Raspberry Pi, 8001 for ImSwitch started on a computer. Older clients still connect, with a
+warning, to the port given (default 80). Each run records the versions it was taken with
+(imswitchclient, ImSwitch, Python, numpy) under `software` in its `config.json`.
+
+The shutter turret is an ImSwitch macro (`bp.ShutterTurret`, `bp.run_macro`): with
+imswitchclient 0.3 the values are checked before they are sent, older clients call the
+REST endpoints directly. Open the notebooks from this folder so `import biophoton` finds
+`biophoton.py`. Each notebook starts with `DRY_RUN = True`: three short frames through the
+whole chain. Set it to `False` for the real run.
 
 ToupTek gain: ImSwitch maps its 0..23 scale linearly onto the camera's native analog gain range
 (percent, 100 = 1x), so `23` is always this model's maximum and `0` its minimum.

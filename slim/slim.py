@@ -6,13 +6,16 @@ What makes it slim (see README.md in this folder):
 - dark frames come from a shutter during the sample run (`Shutter`, interleaved with the light
   frames), so there are no separate dark nights;
 - photon transfer uses the beta light in the infinity space, imaged onto the sensor: its profile
-  gives a ramp of grey values in every frame, an exposure ladder stretches it (`S1`);
+  gives a ramp of grey values in every frame, an exposure ladder stretches it (`S1`). With the
+  shutter turret the camera finds the longest exposure itself (`auto_exposure`) and the ladder
+  spreads evenly below it, so S2 can take dark -> beta ladder -> leaf in one run;
 - every leaf is its own control: water baseline, exchange to H2O2 by the pump (`Fluidics`),
   response, all in one unattended run; controls use the same notebook (`CONDITIONS`).
 
 Builds on ../biophoton.py (run folders, ImSwitch access, environment log, acquisition). The
-shutter and the pump are reached through callables, so they work as soon as ImSwitch exposes
-them (`endpoint`), and until then through the operator (`Operator`). `Simulator` stands in for
+shutter and the pump are reached through callables: the shutter turret through its ImSwitch
+macro (`turret_shutter(bp.ShutterTurret(client))`), anything else through `endpoint`, and
+without hardware through the operator (`Operator`). `Simulator` stands in for
 ImSwitch, the shutter, the pump and the beta light, for dry runs and for test_slim.py.
 """
 import csv
@@ -154,18 +157,23 @@ def endpoint(client, path, params=None, method="get"):
 class Shutter:
     """The dark-frame shutter between the relay and the sensor (blocks the leaf and the beta light).
 
-    mode "callable": open_fn() / close_fn() move it (e.g. `endpoint(...)`).
+    States: "open" (sample), "closed" (dark) and, on a turret with a beta-light slot, "beta".
+    mode "callable": open_fn() / close_fn() / beta_fn() move it (e.g. `turret_shutter`).
     mode "prompt":   the operator does it (fine for darks at the start and end of a run).
     mode "log":      only logged (dry runs).
     """
 
+    PROMPTS = {"open": "OPEN the shutter (uncap the camera)",
+               "closed": "CLOSE the shutter (cap the camera)",
+               "beta": "Put the BETA LIGHT into the beam (turret at its beta slot)"}
+
     def __init__(self, mode="log", open_fn=None, close_fn=None, operator=None, settle_s=1.0,
-                 log=print):
+                 log=print, beta_fn=None):
         if mode not in ("callable", "prompt", "log"):
             raise ValueError(f"shutter mode {mode!r}")
         if mode == "callable" and not (open_fn and close_fn):
             raise ValueError("shutter mode 'callable' needs open_fn and close_fn")
-        self.mode, self.open_fn, self.close_fn = mode, open_fn, close_fn
+        self.mode, self.open_fn, self.close_fn, self.beta_fn = mode, open_fn, close_fn, beta_fn
         self.operator = operator or Operator(log)
         self.settle_s, self.log = settle_s, log
         self.state = None
@@ -174,19 +182,33 @@ class Shutter:
     def automatic(self):
         return self.mode in ("callable", "log")
 
+    @property
+    def has_beta(self):
+        """The beta light is a shutter position (a turret slot), not placed by hand."""
+        return self.mode == "log" or self.beta_fn is not None
+
     def set(self, state, stop_event=None):
-        if state not in ("open", "closed"):
+        if state not in self.PROMPTS:
             raise ValueError(f"shutter state {state!r}")
         if state == self.state:
             return
         if self.mode == "callable":
-            (self.open_fn if state == "open" else self.close_fn)()
+            fn = {"open": self.open_fn, "closed": self.close_fn, "beta": self.beta_fn}[state]
+            if fn is None:
+                raise ValueError("this shutter has no beta position (give beta_fn)")
+            fn()
             time.sleep(self.settle_s)
         elif self.mode == "prompt":
-            self.operator.ask("OPEN the shutter (uncap the camera)" if state == "open"
-                              else "CLOSE the shutter (cap the camera)", stop_event)
+            self.operator.ask(self.PROMPTS[state], stop_event)
         self.state = state
         self.log(f"shutter {state}")
+
+
+def turret_shutter(turret, operator=None, settle_s=1.0, log=print):
+    """Shutter on the 3-slot turret (bp.ShutterTurret): open = sample, closed = shut slot,
+    beta = beta-light slot."""
+    return Shutter("callable", turret.open, turret.dark, operator, settle_s, log,
+                   beta_fn=turret.beta)
 
 
 class Fluidics:
@@ -241,12 +263,98 @@ def log_protocol(run_dir, action, value, note=""):
                         "unix_time": now, "action": action, "value": value, "note": note})
 
 
+# --------------------------------------------------------------------------------------------
+# Beta ladder: the longest exposure from the camera itself, the others spread evenly below it
+# --------------------------------------------------------------------------------------------
+def round_ms(ms):
+    """Three significant digits: exposures a camera takes as set, equal in light and dark steps."""
+    return float(f"{ms:.3g}")
+
+
+def ladder_fractions(n_steps=6, spacing="linear", shortest=1 / 32):
+    """Exposures of the beta ladder as fractions of the longest one.
+
+    "linear": 1/n, 2/n, ..., 1. The signal grows linearly with the exposure, so the frames'
+    levels, and the pooled histogram of the beta-light ramp, are spread evenly up to the top.
+    "geometric": equal ratios from `shortest` to 1, more points at low signal.
+    """
+    if spacing == "linear":
+        return [k / n_steps for k in range(1, n_steps + 1)]
+    if spacing == "geometric":
+        return [float(f) for f in np.geomspace(shortest, 1.0, n_steps)]
+    raise ValueError(f"spacing {spacing!r}")
+
+
+def exposure_ladder(longest_ms, n_steps=6, spacing="linear", min_ms=0.1):
+    """Exposures in ms up to `longest_ms`, spaced as `ladder_fractions`."""
+    return sorted({round_ms(max(min_ms, longest_ms * f))
+                   for f in ladder_fractions(n_steps, spacing)})
+
+
+def snap_image(client, detector, exposure_ms, name, stop_event=None):
+    """One frame at `exposure_ms` as an array (saved on the server under `name` too)."""
+    client.settingsManager.setDetectorExposureTime(detector, exposure_ms)
+    rel = bp.snap_recording(client, name, stop_event)
+    return np.squeeze(np.asarray(client.recordingManager.downloadImage(rel)))
+
+
+def auto_exposure(client, detector, shutter, full_scale_adu, start_ms=100.0, target=0.7,
+                  percentile=99.5, min_ms=0.1, max_ms=60_000.0, tolerance=0.08, max_iter=8,
+                  name="autoexposure", log=print, keep_image=False, stop_event=None):
+    """The longest exposure of the beta ladder, found with the beta light at the run's gain.
+
+    One dark frame at `start_ms` (shutter closed) gives the offset, then the beta light is
+    snapped until the bright part (`percentile` of the frame) sits at `target` of the range
+    above the offset. The signal is linear in the exposure, so each frame rescales the next;
+    a clipped frame cuts the exposure by four. More than `max_ms` means the beta light is not in
+    the beam (wrong slot, light off): the result then says converged False. Returns {"exposure_ms", "offset_adu",
+    "signal_adu", "fraction", "converged", "iterations"} (plus "image": the last frame).
+    """
+    clamp = lambda ms: round_ms(min(max_ms, max(min_ms, ms)))   # noqa: E731
+    t = clamp(start_ms)
+    shutter.set("closed")
+    offset = float(np.median(snap_image(client, detector, t, f"{name}_dark", stop_event)))
+    goal = target * (full_scale_adu - offset)
+    shutter.set("beta")
+    history, img, converged = [], None, False
+    for i in range(max_iter):
+        img = snap_image(client, detector, t, f"{name}_{i}", stop_event)
+        top = float(np.percentile(img, percentile))
+        signal = top - offset
+        history.append({"exposure_ms": t, "signal_adu": round(signal, 1),
+                        "fraction": round(signal / (full_scale_adu - offset), 4)})
+        log(f"auto exposure {t:g} ms: {percentile:g} % at {top:.0f} ADU "
+            f"({signal / (full_scale_adu - offset):.0%} of the range above {offset:.0f})")
+        if top >= full_scale_adu - 1:                       # clipped: the level is unknown
+            nxt = clamp(t / 4)
+        elif signal <= 0.01 * goal:                         # nothing to scale on
+            nxt = clamp(t * 10)
+        else:
+            if abs(signal / goal - 1) <= tolerance:
+                converged = True
+                break
+            nxt = clamp(t * min(10.0, max(0.1, goal / signal)))
+        if nxt == t:                                        # at a limit: it will not get better
+            break
+        t = nxt
+    if not converged:
+        log(f"WARNING auto exposure did not reach {target:.0%} of the range, using {t:g} ms")
+    result = {"exposure_ms": t, "offset_adu": offset, "signal_adu": history[-1]["signal_adu"],
+              "fraction": history[-1]["fraction"], "target": target, "percentile": percentile,
+              "converged": converged, "iterations": history}
+    if keep_image:
+        result["image"] = img
+    return result
+
+
 class ProtocolAcquisition(bp.Acquisition):
     """bp.Acquisition plus actions before a step.
 
     Extra step keys: "prompt" (the operator confirms first), "exchange" (medium; a step without
-    "exposure_ms" does only that), "shutter" ("open" / "closed"). Each action goes to
-    protocol.csv, so the analysis knows when the medium changed.
+    "exposure_ms" does only that), "shutter" ("open" / "closed" / "beta"), "auto_exposure"
+    (keyword arguments of `auto_exposure`: finds the longest exposure of the beta ladder), and
+    "exposure_rel" instead of "exposure_ms" (a fraction of that longest exposure). Each action
+    goes to protocol.csv, so the analysis knows when the medium changed.
     """
 
     def __init__(self, run, client, detector, steps, shutter, fluidics=None, operator=None,
@@ -254,6 +362,17 @@ class ProtocolAcquisition(bp.Acquisition):
         super().__init__(run, client, detector, steps, **kwargs)
         self.shutter, self.fluidics = shutter, fluidics
         self.operator = operator or shutter.operator
+        self.longest_ms = None
+
+    def _auto_exposure(self, step_index, settings):
+        self.state.update(step=step_index, phase="auto exposure", detail="")
+        result = auto_exposure(self.client, self.detector, self.shutter, log=self.run_folder.log,
+                               name=f"{self.run_folder.dir.name}_autoexposure",
+                               stop_event=self.stop_event, **settings)
+        self.longest_ms = result["exposure_ms"]
+        log_protocol(self.run_folder.dir, "auto_exposure", self.longest_ms,
+                     f"{result['fraction']:.0%} of the range, converged {result['converged']}")
+        self.run_folder.update_config(auto_exposure=result)
 
     def _run_step(self, step_index, step, index):
         d = self.run_folder.dir
@@ -270,6 +389,13 @@ class ProtocolAcquisition(bp.Acquisition):
             log_protocol(d, "exchange_done", step["exchange"])
         if self.stop_event.is_set():
             raise InterruptedError("stopped")
+        if step.get("auto_exposure") is not None:
+            self._auto_exposure(step_index, step["auto_exposure"])
+        if step.get("exposure_rel"):
+            if self.longest_ms is None:
+                raise RuntimeError(f"step '{step['label']}' has a relative exposure but no "
+                                   "auto_exposure step ran before it")
+            step = {**step, "exposure_ms": round_ms(self.longest_ms * step["exposure_rel"])}
         if not step.get("exposure_ms"):
             return index
         if step.get("shutter"):
@@ -281,44 +407,73 @@ class ProtocolAcquisition(bp.Acquisition):
 # --------------------------------------------------------------------------------------------
 # Schedules
 # --------------------------------------------------------------------------------------------
-def calibration_schedule(exposures_ms, n_frames=8, n_bias=20, bias_ms=1, reference_ms=None,
-                         n_reference=8, beta_on_slider=False):
-    """S1: bias, then the beta light in the infinity space over an exposure ladder (light and
-    dark frames at each exposure), then optionally the beta light at the sample plane.
+def calibration_schedule(exposures_ms=None, n_frames=8, n_bias=20, bias_ms=1, reference_ms=None,
+                         n_reference=8, beta_on_slider=False, beta_in_shutter=False, auto=None,
+                         n_steps=6, spacing="linear"):
+    """S1: bias, then the beta light over an exposure ladder (light and dark frames at each
+    exposure), then optionally the beta light at the sample plane.
 
-    beta_on_slider: the beta light sits on the dark slider (bp.DarkSlider), so "shutter open"
-    puts it into the infinity space and nobody has to place or remove it there. The sample-plane
-    reference is not possible then: its "open" frames would see the slider's beta light too.
+    exposures_ms: the ladder in ms; None finds it in the run: an auto_exposure step with the
+    settings `auto` (needs "full_scale_adu", see `auto_exposure`) sets the longest exposure, the
+    others follow as `ladder_fractions(n_steps, spacing)` of it, at the camera's gain as set.
+    beta_in_shutter: the beta light is a slot of the shutter turret (bp.ShutterTurret): the
+    light frames are taken with the shutter at "beta" and nobody has to place the light.
+    beta_on_slider: the old dark slider (bp.DarkSlider), whose open end carries the beta light,
+    so "shutter open" puts it into the infinity space. The sample-plane reference is not
+    possible then: its "open" frames would see the slider's beta light too.
     """
+    if beta_on_slider and beta_in_shutter:
+        raise ValueError("the beta light is either on the slider or in the turret")
     if beta_on_slider and reference_ms:
         raise ValueError("the sample-plane reference needs a shutter without the beta light on it")
+    if exposures_ms is None and not (auto and auto.get("full_scale_adu")):
+        raise ValueError("no exposures_ms: give auto={'full_scale_adu': ...} to find them")
+    by_hand = not (beta_on_slider or beta_in_shutter)
+    beta = "beta" if beta_in_shutter else "open"
     steps = [{"label": "bias", "shutter": "closed", "exposure_ms": bias_ms, "n_frames": n_bias}]
-    if not beta_on_slider:
+    if by_hand:
         steps.append({"label": "source", "prompt": "Put the beta light into the INFINITY SPACE "
                                                     "(lens in front of it) and close the enclosure"})
-    for ms in exposures_ms:
-        steps += [{"label": "ptc_light", "shutter": "open", "exposure_ms": ms, "n_frames": n_frames},
-                  {"label": "ptc_dark", "shutter": "closed", "exposure_ms": ms, "n_frames": n_frames}]
+    if exposures_ms is None:
+        if not beta_in_shutter:
+            raise ValueError("the auto exposure needs the beta light in the shutter turret")
+        steps.append({"label": "autoexposure", "auto_exposure": dict(auto)})
+        ladder = [("exposure_rel", f) for f in ladder_fractions(n_steps, spacing)]
+    else:
+        ladder = [("exposure_ms", ms) for ms in exposures_ms]
+    for key, value in ladder:
+        steps += [{"label": "ptc_light", "shutter": beta, key: value, "n_frames": n_frames},
+                  {"label": "ptc_dark", "shutter": "closed", key: value, "n_frames": n_frames}]
     if reference_ms:
-        steps += [{"label": "source", "prompt": "Move the beta light to the SAMPLE PLANE (chamber "
-                                                 "position, in focus) and close the enclosure"},
-                  {"label": "ref_light", "shutter": "open", "exposure_ms": reference_ms,
+        if by_hand:
+            steps.append({"label": "source", "prompt": "Move the beta light to the SAMPLE PLANE "
+                                                        "(chamber position, in focus) and close "
+                                                        "the enclosure"})
+        else:
+            steps.append({"label": "source", "prompt": "Put a second beta light at the SAMPLE "
+                                                        "PLANE (chamber position, in focus) and "
+                                                        "close the enclosure"})
+        steps += [{"label": "ref_light", "shutter": "open", "exposure_ms": reference_ms,
                    "n_frames": n_reference},
                   {"label": "ref_dark", "shutter": "closed", "exposure_ms": reference_ms,
                    "n_frames": n_reference}]
-    if not beta_on_slider:
-        steps.append({"label": "source", "prompt": "Remove the beta light"})
+    if by_hand or reference_ms:
+        steps.append({"label": "source", "prompt": "Remove the beta light"
+                      + ("" if by_hand else " from the sample plane")})
     return steps
 
 
 def leaf_schedule(exposure_s, baseline_h, response_h, baseline_medium="water",
                   response_medium="h2o2", dark_every=3, start_darks=2, end_darks=2,
-                  darks="interleaved", fill_at_start=True):
-    """S2: [fill] -> darks -> baseline in `baseline_medium` -> exchange -> response -> darks.
+                  darks="interleaved", fill_at_start=True, calibration=None):
+    """S2: [fill] -> [calibration] -> darks -> baseline in `baseline_medium` -> exchange ->
+    response -> darks.
 
     darks "interleaved": one dark frame after every `dark_every` light frames (needs a shutter
     that moves by itself); "ends": dark frames only at the start and the end of the run.
     Light frames are labelled "baseline" / "response", dark frames "dark".
+    calibration: steps of `calibration_schedule` (bias, beta ladder), taken once the chamber
+    is filled, so the leaf does not sit dry; the analysis gets the run's own gain from them.
     """
     if darks not in ("interleaved", "ends"):
         raise ValueError(f"darks {darks!r}")
@@ -326,6 +481,7 @@ def leaf_schedule(exposure_s, baseline_h, response_h, baseline_medium="water",
     steps = []
     if fill_at_start:
         steps.append({"label": "fill", "exchange": baseline_medium})
+    steps += list(calibration or [])
     if start_darks:
         steps.append({"label": "dark", "shutter": "closed", "exposure_ms": ms,
                       "n_frames": start_darks})
@@ -350,22 +506,31 @@ def leaf_schedule(exposure_s, baseline_h, response_h, baseline_medium="water",
 
 def describe(steps):
     """Readable schedule with frame counts and the time it takes."""
-    total_s, lines = 0.0, []
+    total_s, lines, relative = 0.0, [], False
     for s in steps:
         if s.get("prompt"):
             lines.append(f"  operator: {s['prompt']}")
         if s.get("exchange"):
             lines.append(f"  medium -> {s['exchange']}")
+        if s.get("auto_exposure") is not None:
+            a = s["auto_exposure"]
+            lines.append(f"  auto exposure: beta light, {a.get('percentile', 99.5):g} % of the "
+                         f"frame at {a.get('target', 0.7):.0%} of the range -> longest exposure")
+        n = s.get("n_frames") or 0
         if s.get("exposure_ms"):
-            n = s.get("n_frames") or 0
             total_s += n * s["exposure_ms"] / 1000
             lines.append(f"  {s['label']:10s} {n:3d} x {s['exposure_ms'] / 1000:g} s"
                          f"  (shutter {s.get('shutter', '-')})")
+        elif s.get("exposure_rel"):
+            relative = True
+            lines.append(f"  {s['label']:10s} {n:3d} x {s['exposure_rel']:.3g} x longest"
+                         f"  (shutter {s.get('shutter', '-')})")
     counts = {}
     for s in steps:
-        if s.get("exposure_ms"):
+        if s.get("exposure_ms") or s.get("exposure_rel"):
             counts[s["label"]] = counts.get(s["label"], 0) + (s.get("n_frames") or 0)
-    lines.append(f"  total {sum(counts.values())} frames {counts}, {total_s / 3600:.2f} h of exposure")
+    lines.append(f"  total {sum(counts.values())} frames {counts}, {total_s / 3600:.2f} h of exposure"
+                 + (" + the auto-exposed ladder" if relative else ""))
     return "\n".join(lines)
 
 
@@ -417,7 +582,7 @@ def prepare(client, camera, experiment, run_name, dry_run=False, data_root=DATA_
     run.log(f"camera read back: {readback}")
     run.update_config(experiment=experiment, server=client.base_uri, detector=detector,
                       camera=camera, camera_preset=preset, camera_readback=readback,
-                      dry_run=dry_run, **config)
+                      dry_run=dry_run, software=bp.software_versions(client), **config)
     run.save_json("camera_start.json", bp.parameters(client, detector)[1])
     env = bp.EnvLogger(run.dir / "environment.csv",
                        bp.env_sources(client, detector, camera, list(other_servers)),
@@ -510,6 +675,12 @@ def pixel_area_mm2(cfg):
 # --------------------------------------------------------------------------------------------
 # S2: leaf in water, then H2O2
 # --------------------------------------------------------------------------------------------
+LEAF_LABELS = ("dark", "baseline", "response")
+CALIBRATION_KEYS = ("e_per_adu", "adu_per_e", "read_noise_e", "read_noise_adu", "offset_adu",
+                    "dark_current_e_px_s", "linearity_max_residual_pct", "ptc_rel_residual_rms",
+                    "ptc_signal_range_adu")
+
+
 def analyse_leaf(run_dir, cfg):
     """Dark-subtracted rates per light frame, baseline and response windows, ratio and images.
 
@@ -524,14 +695,17 @@ def analyse_leaf(run_dir, cfg):
     rois = cfg.get("rois") or {}
     roi_items = {k: v for k, v in rois.items() if v is not None} or {"sample": None}
     labels = frames["label"].astype(str)
-    t0 = float(np.nanmin(frames["start_unix"]))
+    leaf_frames = np.flatnonzero(np.isin(labels, LEAF_LABELS))   # not the in-run calibration
+    if not len(leaf_frames):
+        return {}, {"frames": 0}
+    t0 = float(np.nanmin(frames["start_unix"][leaf_frames]))
     preset = cfg.get("camera_preset") or {}
     ib = int(a.get("image_binning", preset.get("image_binning", 1)))
     exp_s = frames["exposure_ms"] / 1000
 
     means = {k: np.full(len(labels), np.nan) for k in roi_items}
     images = {}
-    for i in range(len(labels)):
+    for i in leaf_frames:
         img = bp.load_image(run_dir / frames["file"][i])
         for k, roi in roi_items.items():
             means[k][i] = bp.clipped_mean(bp.roi_view(img, roi))
@@ -919,7 +1093,20 @@ def redraw(run_dir, show=False):
     frames, env = bp.read_table(run_dir / "frames.csv"), bp.read_table(run_dir / "environment.csv")
     figs, summary = {}, {}
     if cfg.get("kind") == "slim_leaf":
+        cal_figs, cal = {}, {}
+        if frames and "ptc_light" in set(frames["label"].astype(str)):
+            cal_figs, cal = analyse_calibration(run_dir, cfg)   # the run's own beta ladder
+        a = cfg.get("analysis") or {}
+        if cal.get("e_per_adu") and not a.get("e_per_adu"):
+            cfg = {**cfg, "analysis": {**a, "e_per_adu": cal["e_per_adu"]}}
         figs, summary = analyse_leaf(run_dir, cfg)
+        if cal:
+            summary.update({f"calibration_{k}": cal[k] for k in CALIBRATION_KEYS if k in cal})
+            summary["calibration_source"] = ("this run (beta ladder)" if not a.get("e_per_adu")
+                                             else "config e_per_adu; this run's ladder for reference")
+            summary.setdefault("warnings", []).extend(
+                f"calibration: {w}" for w in cal.get("warnings", []))
+            figs.update({f"calibration_{k}": f for k, f in cal_figs.items()})
     elif cfg.get("kind") == "slim_calibration":
         figs, summary = analyse_calibration(run_dir, cfg)
     if env:
@@ -959,8 +1146,9 @@ def _runs(folder, include_dry):
 def collect(data_root=DATA_ROOT, include_dry=False, redraw_missing=True):
     """(calibration rows, leaf rows) from all S1 and S2 run folders under `data_root`.
 
-    Leaf rates are converted to e- / px / s and e- / mm² / s with the latest S1 run of the same
-    camera (gain does not depend on the optics), unless the S2 run carries its own e_per_adu.
+    Leaf rates are converted to e- / px / s and e- / mm² / s with the S2 run's own e_per_adu (set
+    in its config, or from a beta ladder in the run), else with the latest S1 run of the same
+    camera (gain does not depend on the optics).
     """
     data_root = Path(data_root)
     cal = []
@@ -984,6 +1172,8 @@ def collect(data_root=DATA_ROOT, include_dry=False, redraw_missing=True):
         match = cands[-1] if cands else {}
         e_per_adu = (cfg.get("analysis") or {}).get("e_per_adu")
         source = "run" if e_per_adu else None
+        if not e_per_adu and s.get("calibration_e_per_adu"):
+            e_per_adu, source = s["calibration_e_per_adu"], "in-run beta ladder"
         if not e_per_adu and match:
             e_per_adu, source = match["e_per_adu"], match["run"]
         area = pixel_area_mm2(cfg)
@@ -996,7 +1186,8 @@ def collect(data_root=DATA_ROOT, include_dry=False, redraw_missing=True):
                "dark_drift_adu": s.get("dark_drift_adu"), "e_per_adu": e_per_adu,
                "calibration": source}
         # dark signal at the run exposure and temperature: in-run darks above the S1 bias level
-        lvl, t_d, off = s.get("dark_level_adu"), s.get("dark_exposure_s"), match.get("offset_adu")
+        lvl, t_d = s.get("dark_level_adu"), s.get("dark_exposure_s")
+        off = s.get("calibration_offset_adu", match.get("offset_adu"))
         if e_per_adu and lvl is not None and t_d and off is not None:
             row["dark_signal_e_px_s"] = (lvl - off) / t_d * e_per_adu
         for key in ("baseline", "response", "difference"):
@@ -1219,8 +1410,10 @@ class Simulator:
         self.medium = medium
 
     def shutter(self, log=print):
+        """The 3-slot turret: open, closed (shut slot), beta (beta light in the infinity space)."""
         return Shutter("callable", lambda: self.set_shutter("open"),
-                       lambda: self.set_shutter("closed"), self.operator, settle_s=0, log=log)
+                       lambda: self.set_shutter("closed"), self.operator, settle_s=0, log=log,
+                       beta_fn=lambda: self.set_shutter("beta"))
 
     def fluidics(self, log=print):
         return Fluidics("callable", {m: (lambda m=m: self.set_medium(m)) for m in self.media},
@@ -1230,19 +1423,21 @@ class Simulator:
     def operator_prompt_handler(self, message):
         """The operator in a simulation: the beta-light prompts move the light."""
         m = message.lower()
-        if "infinity space" in m:
+        if "remove the beta light" in m:
+            self.source = None
+        elif "infinity space" in m:
             self.source = "infinity"
         elif "sample plane" in m:
             self.source = "sample"
-        elif "remove the beta light" in m:
-            self.source = None
 
     def frame(self):
         t = self.exposure_ms / 1000
         m = self.model
         self.clock_s += t
         e = self.dsnu * m["dark_e_s"] * t + m["cic"]
-        if self.shutter_state == "open":
+        if self.shutter_state == "beta":
+            e = e + self.beta * self.beta_e_s * t
+        elif self.shutter_state == "open":
             if self.source == "infinity":
                 e = e + self.beta * self.beta_e_s * t
             elif self.source == "sample":

@@ -10,7 +10,11 @@ E1-E4 with:
 - **dark frames from a shutter during the sample run**, one after every few light frames, so
   each run carries its own background;
 - **photon transfer with the beta light in the infinity space**, imaged in focus onto the sensor:
-  its profile is a ramp of grey values in every frame, an exposure ladder stretches the ramp;
+  its profile is a ramp of grey values in every frame, an exposure ladder stretches the ramp.
+  The camera finds the longest exposure itself (beta light at 70 % of the range, same gain as
+  the runs) and the ladder spreads evenly below it;
+- **one turret for all of it**: open (sample), beta light, shut (dark), moved by an ImSwitch
+  macro, so S2 can take dark -> beta ladder -> leaf in one run and carry its own gain too;
 - **each leaf its own control**: water baseline, exchange to H2O2 by the pump, response, in one
   unattended run (no air phase).
 
@@ -51,10 +55,14 @@ sessions; fewer with several chambers per night.
 
 ## Before the first real run
 
-- **Shutter**: between the relay and the sensor, so it blocks the leaf and the beta light. Once
-  ImSwitch can move it, set `SHUTTER_OPEN` / `SHUTTER_CLOSE` in S1/S2 to `slim.endpoint(client,
-  "<Controller>/<function>", {...})` or any Python function. Until then: `DARKS = "ends"` in S2
-  (dark frames at the start and the end, you cap the camera when asked).
+- **Shutter turret**: between the relay and the sensor, three slots: *open*, *beta* (beta light
+  in the infinity space), *shut*. ImSwitch moves it with a macro: in the Live View, Macros >
+  From template > "Shutter turret", pick the two motor channels, save it as `Shutter_turret`,
+  then tune `home_s`, `beta_s`, `shut_s` with its Run button until every slot sits right. The
+  notebooks only name the slot (`bp.ShutterTurret(client).beta()`, `TURRET_MACRO` in S1/S2) and
+  check before a run that the macro exists. Without a turret: `TURRET_MACRO = None`,
+  `CALIBRATE = False` and `DARKS = "ends"` in S2 (dark frames at the start and the end, you cap
+  the camera when asked).
 - **Pump and valves**: `PUMP` in S2 (`select` per reservoir, `pump_on`, `pump_off`). Until then
   the notebook asks you for the exchange: plan `BASELINE_H` so that it falls into working hours.
   Measure the chamber's exchange time with dye and set `FLUSH_S` to at least three volumes.
@@ -73,7 +81,12 @@ sessions; fewer with several chambers per night.
   spread between leaves.
 - S1: the photon-transfer fit bins pixels by the mean of one half of the frames and measures
   mean and variance on the other half, so noise cannot bias the slope; for the EMCCD the slope
-  is divided by F² = 2. The dark current from the short ladder is rough: S3 reports the dark
+  is divided by F² = 2. The ladder's exposures are 1/n ... n/n of the auto exposure
+  (`SPACING = "linear"`), so the signal levels cover the range evenly; `"geometric"` puts more
+  of them at low signal.
+- S2 with `CALIBRATE`: the same fit on the run's own bias and beta-ladder frames gives
+  `calibration_e_per_adu` etc. in its summary; the leaf rates use it unless `E_PER_ADU` is set,
+  and S3 prefers it to the latest S1 run. The dark current from the short ladder is rough: S3 reports the dark
   signal at the run exposure from the S2 dark frames.
 - Every run folder holds its own `slim.py`, `biophoton.py` and `report.ipynb`
   (`slim.redraw(RUN_DIR)`), like E1-E4.

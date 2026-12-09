@@ -4,7 +4,7 @@ Every run gets one folder that holds everything needed to redraw it later::
 
     data/<experiment>/<YYYY-MM-DD_HH-MM-SS>_<name>/
         README.md         summary, settings and figures (rewritten by redraw())
-        config.json       notebook settings, sample, camera read-back
+        config.json       notebook settings, sample, camera read-back, software versions
         frames.csv        one row per acquired frame
         analysis.csv      per-frame results of the last redraw()
         environment.csv   camera sensor + enclosure temperature, humidity, light
@@ -44,15 +44,65 @@ TERMINAL_MMCORE_STATES = ("done", "error", "cancelled", "timeout", "unknown")
 # --------------------------------------------------------------------------------------------
 # ImSwitch access
 # --------------------------------------------------------------------------------------------
-def connect(url=None, port=80):
-    """ImSwitchClient for `url` (None: $IMSWITCH_API_URL, else localhost:8001)."""
-    import imswitchclient.ImSwitchClient as imc
-    client = imc.ImSwitchClient(url, port=port)
+# imswitchclient 0.3 brought connect() (finds port and path), errors with the server's
+# reason, and aufgabenManager (macros). Older clients still work, with a warning.
+IMSWITCHCLIENT_MIN = "0.3.0"
+_UPGRADE = ('pip install -U "imswitchclient>=0.3.0" (or, before its release: pip install -U '
+            'https://github.com/openUC2/imswitchclient/archive/refs/heads/main.zip)')
+
+
+def _imswitchclient_version():
+    import imswitchclient
+    if hasattr(imswitchclient, "connect"):           # 0.3+: __version__ is right
+        return imswitchclient.__version__
+    try:                                             # older ones carried a stale __version__
+        from importlib.metadata import version
+        return version("imswitchclient")
+    except Exception:
+        return getattr(imswitchclient, "__version__", None)
+
+
+def connect(url=None, port=None):
+    """ImSwitchClient for `url`: the address of ImSwitch in the browser, or just its host
+    (None: $IMSWITCH_API_URL, which ImSwitch sets for its own notebooks, else localhost).
+
+    imswitchclient >= 0.3 finds the port and path itself (80 behind Docker on a Raspberry
+    Pi, 8001 for ImSwitch started on a computer). `port` is only a first guess for an
+    address without one.
+    """
+    import re
+    import warnings
+
+    import imswitchclient
+    if url and port is not None and not re.match(r"^([a-z]+://)?[^/]+:\d+", url):
+        url = f"{url.rstrip('/')}:{port}"
+    if hasattr(imswitchclient, "connect"):
+        client = imswitchclient.connect(url)
+    else:
+        warnings.warn(f"imswitchclient {_imswitchclient_version()} is older than "
+                      f"{IMSWITCHCLIENT_MIN}; update it: {_UPGRADE}", stacklevel=2)
+        import imswitchclient.ImSwitchClient as imc
+        client = imc.ImSwitchClient(url, port=80 if port is None else port)   # as before 0.3
     if not hasattr(client.recordingManager, "snapAndWait"):
-        raise ImportError("imswitchclient is too old (no recordingManager.snapAndWait), update it: "
-                          "pip install -U https://github.com/openUC2/imswitchclient/archive/"
-                          "refs/heads/main.zip")
+        raise ImportError(f"imswitchclient is too old (no recordingManager.snapAndWait), "
+                          f"update it: {_UPGRADE}")
     return client
+
+
+def software_versions(client=None):
+    """What a run was taken with: imswitchclient, the ImSwitch server, Python, numpy."""
+    import platform
+    out = {"python": platform.python_version(), "numpy": np.__version__}
+    try:
+        out["imswitchclient"] = _imswitchclient_version()
+    except Exception:
+        out["imswitchclient"] = None
+    if client is not None and hasattr(client, "get_json") and hasattr(client, "base_uri"):
+        try:
+            out["imswitch"] = client.get_json(f"{client.base_uri}/version", timeout=5).get("version")
+        except Exception:
+            out["imswitch"] = None
+    return out
 
 
 def _flat(tree):
@@ -140,10 +190,12 @@ def fetch_ptc_session(run, client, result, stacks=True):
     return dest
 
 
-def show_exposure_check(img):
-    """Histogram of a test frame: brightest part near 70 % of full scale, nothing saturated?"""
+def show_exposure_check(img, full_scale=None):
+    """Histogram of a test frame: brightest part near 70 % of full scale, nothing saturated?
+    full_scale: the camera's top ADU (e.g. 16383 for 14 bit in a 16-bit container)."""
     img = np.squeeze(np.asarray(img))
-    full = np.iinfo(img.dtype).max if np.issubdtype(img.dtype, np.integer) else float(img.max())
+    full = full_scale or (np.iinfo(img.dtype).max if np.issubdtype(img.dtype, np.integer)
+                          else float(img.max()))
     p50, p99, p999 = np.percentile(img, [50, 99, 99.9])
     print(f"median {p50:.0f} | 99 % {p99:.0f} | 99.9 % {p999:.0f} | max {img.max():.0f} "
           f"of {full} ADU | at max: {np.mean(img >= img.max()):.3%} of pixels")
@@ -151,7 +203,7 @@ def show_exposure_check(img):
     a0.imshow(img[::4, ::4], cmap="gray", **_stretch(img))
     a0.axis("off")
     a1.hist(img.ravel()[::7], bins=256, log=True)
-    a1.axvline(0.7 * full, color="g", ls="--", label="70 % of the container")
+    a1.axvline(0.7 * full, color="g", ls="--", label="70 % of full scale")
     a1.axvline(img.max(), color="r", lw=1, label="frame max")
     a1.set_xlabel("ADU")
     a1.legend()
@@ -290,6 +342,109 @@ class DarkSlider:
 
     def open(self):
         self.move("open")
+
+
+# --------------------------------------------------------------------------------------------
+# ImSwitch macros (Aufgaben jobs saved with metadata.macro: the buttons under Live View > Macros)
+# --------------------------------------------------------------------------------------------
+MACRO_ACTIVE_STATES = ("running", "paused")
+
+
+def _run_macro_rest(client, name, values, timeout_s, poll_s):
+    """runMacro of imswitchclient's aufgabenManager, for clients that do not have it yet."""
+    base = f"{client.base_uri}/AufgabenController"
+    started = client.post_json(f"{base}/runAufgabenMacro",
+                               payload={"name": name, "parameters": values, "confirmed": False})
+    run_id, t0 = started.get("run_id"), time.time()
+    while True:
+        status = client.get_json(f"{base}/getAufgabenStatus")
+        if status.get("run_id") != run_id:
+            raise RuntimeError(f"macro {name}: run {run_id} was replaced by {status.get('run_id')}")
+        state = status.get("state")
+        if state not in MACRO_ACTIVE_STATES:
+            if state == "finished":
+                return status
+            raise RuntimeError(f"macro {name} ended {state}: {status.get('message')}")
+        if time.time() - t0 > timeout_s:
+            client.get_json(f"{base}/abortAufgabenJob")
+            raise TimeoutError(f"macro {name} still {state} after {timeout_s} s, aborted")
+        time.sleep(poll_s)
+
+
+def run_macro(client, name, timeout_s=60, poll_s=0.2, retries=3, **values):
+    """Run the ImSwitch macro `name` with `values` (the others at the macro's defaults), wait
+    until it ended and return its final status, e.g. run_macro(client, "Shutter_turret",
+    position="shut").
+
+    A refused, failed or hung run is tried `retries` times in all, 2 s apart, so one busy moment
+    of the server does not end a 12 h run. Uses imswitchclient's aufgabenManager (checks the
+    values before sending) when the installed client has it, else the REST endpoints.
+    """
+    for attempt in range(retries):
+        try:
+            manager = getattr(client, "aufgabenManager", None)
+            if manager is not None:
+                return manager.runMacro(name, timeout=timeout_s, poll=poll_s, **values)
+            return _run_macro_rest(client, name, values, timeout_s, poll_s)
+        except (ValueError, KeyError):          # wrong name or values: another try cannot help
+            raise
+        except Exception:
+            if attempt == retries - 1:
+                raise
+            time.sleep(2)
+
+
+class ShutterTurret:
+    """The 3-slot turret between the relay and the sensor, moved by an ImSwitch macro.
+
+    Slots: "open" (the sample reaches the sensor), "beta" (the beta light in the beam), "shut"
+    (dark). The macro (saved from the "Shutter turret" template, Live View > Macros) homes
+    against the open stop and then drives for the time of the slot. Those times live in the
+    macro: tune them there once, and every notebook moves the turret the same way.
+    check() before a long run fails at once if the macro is missing or lacks a slot.
+    """
+
+    POSITIONS = ("open", "beta", "shut")
+
+    def __init__(self, client, macro="Shutter_turret", parameter="position", timeout_s=60,
+                 log=print):
+        self.client, self.macro, self.parameter = client, macro, parameter
+        self.timeout_s, self.log = timeout_s, log
+        self.position = None
+
+    def check(self):
+        macros = {m["name"]: m for m in self.client.get_json(
+            f"{self.client.base_uri}/AufgabenController/listAufgabenMacros")}
+        if self.macro not in macros:
+            raise ValueError(f"ImSwitch has no macro {self.macro!r} (saved: {sorted(macros)}). "
+                             "Save one from the 'Shutter turret' template: Live View > Macros > "
+                             "From template.")
+        p = (macros[self.macro].get("parameters") or {}).get(self.parameter) or {}
+        missing = set(self.POSITIONS) - set(p.get("choices") or [])
+        if missing:
+            raise ValueError(f"macro {self.macro!r}: parameter {self.parameter!r} lacks the "
+                             f"slot(s) {sorted(missing)}")
+        return self
+
+    def move(self, position):
+        position = "shut" if position == "dark" else position
+        if position not in self.POSITIONS:
+            raise ValueError(f"turret position {position!r}, not one of {self.POSITIONS}")
+        status = run_macro(self.client, self.macro, timeout_s=self.timeout_s,
+                           **{self.parameter: position})
+        self.position = position
+        self.log(f"turret {position} ({status.get('elapsed_s', '?')} s)")
+
+    def open(self):
+        self.move("open")
+
+    def beta(self):
+        self.move("beta")
+
+    def dark(self):
+        self.move("shut")
+
+    shut = dark
 
 
 class Pumps:
