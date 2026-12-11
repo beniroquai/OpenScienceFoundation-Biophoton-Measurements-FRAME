@@ -60,7 +60,7 @@ CAMERAS = {
             "target_temperature": -28,     # a few K above the lowest reachable: TEC keeps headroom
         },
         "cooldown": {"tolerance_c": 1.0, "timeout_s": 45 * 60},
-        "settle_s": 20 * 60,               # after reaching the set point (E4 frame 0 was 5 K warm)
+        "settle_s": 1 * 60,               # after reaching the set point (E4 frame 0 was 5 K warm)
         "excess_noise_sq": 1.0,            # F^2: 1 for a CMOS
         "pixel_um": 3.76,                  # pixel pitch on the sensor
         "readout_binning": 1,              # binning applied by the camera (frames as saved)
@@ -78,10 +78,10 @@ CAMERAS = {
             "gain": 300,                   # EM gain
             "binning": 4,                  # 4x4 on chip: 52 µm super-pixels
             "cooler": True,
-            "target_temperature": -80,     # stable for 12 h (E3)
+            "target_temperature": -60,     # stable for 12 h (E3)
         },
         "cooldown": {"tolerance_c": 1.0, "timeout_s": 45 * 60},
-        "settle_s": 10 * 60,
+        "settle_s": 1 * 60,
         "excess_noise_sq": 2.0,            # EM register: variance doubles
         "pixel_um": 13.0,
         "readout_binning": 4,
@@ -167,7 +167,7 @@ class Shutter:
                "closed": "CLOSE the shutter (cap the camera)",
                "beta": "Put the BETA LIGHT into the beam (turret at its beta slot)"}
 
-    def __init__(self, mode="log", open_fn=None, close_fn=None, operator=None, settle_s=1.0,
+    def __init__(self, mode="log", open_fn=None, close_fn=None, operator=None, settle_s=2.0,
                  log=print, beta_fn=None):
         if mode not in ("callable", "prompt", "log"):
             raise ValueError(f"shutter mode {mode!r}")
@@ -204,7 +204,7 @@ class Shutter:
         self.log(f"shutter {state}")
 
 
-def turret_shutter(turret, operator=None, settle_s=1.0, log=print):
+def turret_shutter(turret, operator=None, settle_s=2.0, log=print):
     """Shutter on the 3-slot turret (bp.ShutterTurret): open = sample, closed = shut slot,
     beta = beta-light slot."""
     return Shutter("callable", turret.open, turret.dark, operator, settle_s, log,

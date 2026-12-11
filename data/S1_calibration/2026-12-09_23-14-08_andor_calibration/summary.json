@@ -1,0 +1,43 @@
+{
+  "excess_noise_sq": 2.0,
+  "pixel_step": 1,
+  "offset_adu": 590.0,
+  "read_noise_adu": 109.77248001398644,
+  "bias_frames": 20,
+  "adu_per_e": 76.90662768933493,
+  "e_per_adu": 0.013002780515087851,
+  "ptc_slope_adu": 153.81325537866985,
+  "ptc_intercept_adu2": -27457.107226083393,
+  "ptc_rel_residual_rms": 0.1295716047600806,
+  "ptc_signal_range_adu": [
+    200.22592202455263,
+    33660.16432511187
+  ],
+  "read_noise_e": 1.4273474642187334,
+  "linearity_slope_adu_s": 599650.8760669573,
+  "linearity_max_residual_pct": 25.21784106964336,
+  "linearity_exposures_s": [
+    0.00763,
+    0.015300000000000001,
+    0.0229,
+    0.0305,
+    0.038200000000000005,
+    0.0458
+  ],
+  "dark_current_adu_px_s": 10940.271403944842,
+  "dark_current_e_px_s": 142.2539478409868,
+  "dark_note": "from the short ladder; S2 dark frames give it at the run exposure",
+  "warnings": [],
+  "camera_temperature_c_min_max": [
+    -60.11,
+    -60.11
+  ],
+  "enclosure_temperature_c_min_max": [
+    24.397,
+    24.567
+  ],
+  "humidity_pct_min_max": [
+    33.502,
+    33.704
+  ]
+}

@@ -290,6 +290,36 @@ def test_leaf_run_calibrates_itself():
               f"{sim.model['adu_per_e']}), ratio {s['sample_ratio']:.2f} (true {resp / base:.2f})")
 
 
+def test_snap_stops_live_view():
+    """With the live view on, ImSwitch snaps stale frames: it must be off before every snap."""
+    calls = []
+
+    class Client:
+        base_uri = "http://test/imswitch/api"
+        live = True
+
+        def __init__(self):
+            self.settingsManager = self.recordingManager = self
+
+        def getDetectorNames(self):
+            return ["Andor", "ObservationCamera"]
+
+        def get_json(self, url, payload=None):
+            if url.endswith("/getLiveViewActive"):
+                return self.live
+            assert url.endswith("/stopLiveView"), url
+            calls.append(payload["detectorName"])
+            self.live = False
+
+        def snapAndWait(self, name, **kwargs):
+            assert not self.live, "snapped from the live stream"
+            return {"relativeFilePath": name}
+
+    client = Client()
+    assert slim.bp.snap_recording(client, "a") == "a" == slim.bp.snap_recording(client, "a")
+    assert calls == ["Andor", "ObservationCamera"], calls
+
+
 class AufgabenServer:
     """Stands in for ImSwitch's AufgabenController: one turret macro, records every run."""
 
@@ -347,7 +377,8 @@ if __name__ == "__main__":
     matplotlib.use("Agg")
     tests = [test_leaf_schedule, test_calibration, test_leaf_run_interleaved_darks_with_drift,
              test_controls_and_summary, test_operator_in_background, test_slider_and_pumps,
-             test_turret_auto_ladder, test_leaf_run_calibrates_itself, test_turret_macro]
+             test_turret_auto_ladder, test_leaf_run_calibrates_itself, test_turret_macro,
+             test_snap_stops_live_view]
     failed = 0
     for t in tests:
         try:
