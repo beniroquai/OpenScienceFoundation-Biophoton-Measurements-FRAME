@@ -26,7 +26,7 @@ def run_protocol(sim, camera, experiment, steps, root, shutter=None, fluidics=No
                                    shutter or sim.shutter(log=QUIET),
                                    fluidics or sim.fluidics(log=QUIET),
                                    operator=operator or sim.operator,
-                                   backend=preset["backend"], poll_s=0)
+                                   backend=preset["backend"], poll_s=0, settle_s=0)
     if background:
         return run, env, acq.start()
     acq.run()
@@ -262,6 +262,77 @@ def test_turret_auto_ladder():
             time.sleep(1.1)
 
 
+MODES = {"low_power_off": {"low_power": False}, "low_power_on": {"low_power": True}}
+
+
+def test_dark_ladder_low_power():
+    """S1 on the ToupTek ends with a dark ladder in both camera modes: their dark currents come out
+    in e-/px/s with the run's own gain, and the camera goes back to the mode it was in."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sim = slim.Simulator("toupcam", shape=(192, 192), seed=13)
+        detector = slim.detector_of(sim, "toupcam")
+        assert slim.bp.available_modes(sim, detector, MODES, QUIET) == MODES
+        steps = slim.calibration_schedule(None, n_frames=8, n_bias=10, beta_in_shutter=True,
+                                          auto=auto_settings("toupcam"))
+        steps += slim.dark_ladder_schedule([1, 10, 60, 300, 900], 4, MODES,
+                                           slim.CAMERAS["toupcam"]["dark_limit_adu_s"])
+        print(slim.describe(steps))
+        run, _, _ = run_protocol(sim, "toupcam", "S1_calibration", steps, tmp,
+                                 kind="slim_calibration", analysis={"pixel_step": 1})
+        assert sim.params["low_power"] is False
+        s = slim.redraw(run.dir)
+        off, on = s["dark_ladders"]
+        true_off = sim.model["dark_e_s"] * np.median(sim.dsnu)       # the median pixel
+        for row, truth in ((off, true_off), (on, true_off * sim.model["low_power_dark"])):
+            for how in ("mean", "variance"):
+                value, error = row[f"dark_current_e_px_s_from_{how}"], row[f"error_from_{how}"]
+                assert abs(value - truth) < 0.15 * truth + 3 * error, (row["mode"], how, value, truth)
+        assert abs(on["times_first_from_mean"] - sim.model["low_power_dark"]) < 0.08, on
+        assert s["e_per_adu_used"] == s["e_per_adu"] and not s["warnings"], s
+        assert abs(s["adu_per_e"] / sim.model["adu_per_e"] - 1) < 0.05, s["adu_per_e"]
+        assert (run.dir / "figures" / "dark_ladder.png").exists()
+        assert "| low_power_on |" in (run.dir / "README.md").read_text(encoding="utf-8")
+        assert "dark_check" in set(slim.read_protocol(run.dir)["action"].astype(str))
+        print(f"dark current off {off['dark_current_e_px_s_from_mean']:.2g}, on "
+              f"{on['dark_current_e_px_s_from_mean']:.2g} e-/px/s (true {true_off:.2g}, "
+              f"{true_off * sim.model['low_power_dark']:.2g})")
+
+
+def test_dark_ladder_stops_at_light():
+    """Light at the closed shutter ends the run before the long frames, weak light as well as light
+    that saturates them; what was taken stays."""
+    for leak_e_s in (0.5, 5000):
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = slim.Simulator("toupcam", seed=14, shut_leak_e_s=leak_e_s)
+            steps = slim.calibration_schedule([2, 5, 10], n_frames=4, n_bias=4, beta_in_shutter=True)
+            steps += slim.dark_ladder_schedule([1, 10, 60], 2, MODES, limit_adu_s=5)
+            run, env, acq = run_protocol(sim, "toupcam", "S1_calibration", steps, tmp,
+                                         background=True, kind="slim_calibration",
+                                         analysis={"pixel_step": 1})
+            while acq.running:
+                time.sleep(0.05)
+            env.stop()
+            assert acq.state["phase"] == "error", acq.state
+            assert "light reaches the sensor" in acq.state["error"], acq.state
+            labels = list(slim.bp.read_table(run.dir / "frames.csv")["label"])
+            assert len(labels) == 4 + 3 * 8 and not any(v.startswith("dark_") for v in labels), labels
+            assert slim.redraw(run.dir)["bias_frames"] == 4        # what there is can be analysed
+
+
+def test_dark_ladder_without_low_power():
+    """An ImSwitch that does not know the setting: one ladder with the camera as it is."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sim, said = slim.Simulator("toupcam", seed=15), []
+        del sim.params["low_power"]
+        modes = slim.bp.available_modes(sim, slim.detector_of(sim, "toupcam"), MODES, said.append)
+        assert modes is None and "low_power" in said[0], said
+        steps = slim.dark_ladder_schedule([1, 60, 300], 2, modes, limit_adu_s=5)
+        run, _, _ = run_protocol(sim, "toupcam", "S1_calibration", steps, tmp,
+                                 kind="slim_calibration", analysis={"pixel_step": 1})
+        s = slim.redraw(run.dir)
+        assert "dark_ladders" not in s and s["dark_slope_adu_per_s"] > 0, s
+
+
 def test_leaf_run_calibrates_itself():
     """S2 with the turret: shut (bias) -> beta ladder -> the leaf run. The run's own ladder gives
     e-/ADU, the leaf analysis ignores the calibration frames, S3 uses the run's gain."""
@@ -377,7 +448,8 @@ if __name__ == "__main__":
     matplotlib.use("Agg")
     tests = [test_leaf_schedule, test_calibration, test_leaf_run_interleaved_darks_with_drift,
              test_controls_and_summary, test_operator_in_background, test_slider_and_pumps,
-             test_turret_auto_ladder, test_leaf_run_calibrates_itself, test_turret_macro,
+             test_turret_auto_ladder, test_dark_ladder_low_power, test_dark_ladder_stops_at_light,
+             test_dark_ladder_without_low_power, test_leaf_run_calibrates_itself, test_turret_macro,
              test_snap_stops_live_view]
     failed = 0
     for t in tests:

@@ -20,7 +20,7 @@ E1-E4 with:
 
 | Notebook | What | Time | Gives |
 |---|---|---|---|
-| `S1_calibration.ipynb` | Bias, photon transfer + linearity (beta light in the infinity space), beta light at the sample plane | ~1 h attended, per camera and per optics | e-/ADU, read noise, offset, linearity, total e-/s of the reference |
+| `S1_calibration.ipynb` | Bias, photon transfer + linearity (beta light in the infinity space), beta light at the sample plane; ToupTek: dark ladder with the low power mode off and on | ~1 h attended, per camera and per optics; dark ladder ~3 h unattended | e-/ADU, read noise, offset, linearity, total e-/s of the reference, dark current per mode |
 | `S2_leaf_water_h2o2.ipynb` | One leaf: fill water, darks, baseline, exchange to H2O2, response, darks; darks interleaved | one night per leaf (~10 h) | dark-subtracted rate per frame, baseline vs response, ratio, maps |
 | `S3_summary.ipynb` | All S1 and S2 runs | minutes | `data/slim_summary/`: leaves, groups (n, ratio ± SD), calibration, figures |
 
@@ -70,6 +70,12 @@ sessions; fewer with several chambers per night.
 - **Temperature**: if the ToupTek does not hold -28 °C on the freezer loop, change
   `slim.CAMERAS["toupcam"]["settings"]["target_temperature"]` once, before the first S1, and keep
   it for every run.
+- **Low power mode of the ToupTek**: the camera's SDK has a low power mode that may lower the dark
+  current; whether it does is not documented. S1 measures it (`DARK_LADDER_S`: dark frames with
+  `low_power` off and on). If it helps, set `"low_power": True` once in
+  `slim.CAMERAS["toupcam"]["settings"]`, run S1 again and keep it for every run. This needs an ImSwitch
+  that knows the setting (`master` from 2026-12-16); an older one runs a single ladder instead and
+  says so.
 
 ## Analysis in short
 
@@ -84,6 +90,11 @@ sessions; fewer with several chambers per night.
   is divided by F² = 2. The ladder's exposures are 1/n ... n/n of the auto exposure
   (`SPACING = "linear"`), so the signal levels cover the range evenly; `"geometric"` puts more
   of them at low signal.
+- S1 on the ToupTek, dark ladder: a straight line through the median level, and one through the
+  temporal noise of frame pairs, against the exposure, for each camera mode. The slopes are the
+  dark current (`dark_ladders` in the summary); offset and slope are fitted per mode, so a mode that
+  shifts the black level does no harm. Before the ladder a 10 s frame must agree with a 1 ms frame:
+  with light at the *shut* slot the run stops instead of measuring that light for 3 h.
 - S2 with `CALIBRATE`: the same fit on the run's own bias and beta-ladder frames gives
   `calibration_e_per_adu` etc. in its summary; the leaf rates use it unless `E_PER_ADU` is set,
   and S3 prefers it to the latest S1 run. The dark current from the short ladder is rough: S3 reports the dark
@@ -99,5 +110,5 @@ to `data/simulated/`. Simulated runs take seconds, so their time axes are compre
 
 `python test_slim.py` drives the real acquisition code against the simulator and checks that the
 analysis recovers the simulated conversion gain, read noise, linearity and sample-plane total
-(both cameras), the leaf ratio under a drifting dark level, the controls, the S3 summary, and the
-operator handshake from the background thread.
+(both cameras), the dark current with the low power mode off and on, the leaf ratio under a drifting
+dark level, the controls, the S3 summary, and the operator handshake from the background thread.
