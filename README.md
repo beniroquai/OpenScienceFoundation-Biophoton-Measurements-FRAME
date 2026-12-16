@@ -65,8 +65,9 @@ files, so clearing a notebook or restarting the kernel loses nothing. `data/` is
 ## Checks
 
 `python test_biophoton.py` checks the analysis on synthetic data: read-noise estimate and photon
-counting on an EMCCD frame with amplifier glow, the temporal PTC, the dark-current fit, and a
-full redraw of synthetic runs.
+counting on an EMCCD frame with amplifier glow, the temporal PTC, the dark current per camera mode,
+and a full redraw of synthetic runs. A fake server checks that the mode is switched between the
+steps, set back at the end, and that a mode the camera refuses stops the ladder.
 
 `python test_denoising.py` checks `denoising.py` (E5) the same way: gain and offset from the frames,
 streak removal, variance stabilisation, the unbiased inverse transform, and that the held-out score

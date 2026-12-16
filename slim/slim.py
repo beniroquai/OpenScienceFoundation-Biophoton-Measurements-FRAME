@@ -9,6 +9,8 @@ What makes it slim (see README.md in this folder):
   gives a ramp of grey values in every frame, an exposure ladder stretches it (`S1`). With the
   shutter turret the camera finds the longest exposure itself (`auto_exposure`) and the ladder
   spreads evenly below it, so S2 can take dark -> beta ladder -> leaf in one run;
+- S1 also compares camera modes by their dark current (`dark_ladder_schedule`): the ToupTek with
+  its low power mode off and on;
 - every leaf is its own control: water baseline, exchange to H2O2 by the pump (`Fluidics`),
   response, all in one unattended run; controls use the same notebook (`CONDITIONS`).
 
@@ -55,6 +57,8 @@ CAMERAS = {
             "pixel_format": "mono16",      # before the black level: its range depends on bit depth
             "conversion_gain": "HCG",
             "low_noise": True,
+            # "low_power": True,           # only if S1's dark ladder measured less dark current with
+            #                              # it; then run S1 again, the gain belongs to the mode
             "gain": 23,                    # maximum analog gain
             "blacklevel": 1000,            # fixed offset, OB auto-adjust off
             "target_temperature": -28,     # a few K above the lowest reachable: TEC keeps headroom
@@ -66,6 +70,8 @@ CAMERAS = {
         "readout_binning": 1,              # binning applied by the camera (frames as saved)
         "image_binning": 4,                # software binning for the images of the analysis
         "full_scale_adu": 16383,
+        "dark_limit_adu_s": 5,             # more with the shutter closed is light: the dark current
+                                           # is below 0.3 ADU/s at -28 °C (E4, 2026-10-24)
         "transient_dilate": [3, 3],
     },
     "andor": {
@@ -347,14 +353,35 @@ def auto_exposure(client, detector, shutter, full_scale_adu, start_ms=100.0, tar
     return result
 
 
+def dark_check(client, detector, shutter, limit_adu_s, exposure_s=10, name="darkcheck",
+               log=print, stop_event=None):
+    """Raise if light reaches the sensor with the shutter closed, else return the rate in ADU/s.
+
+    A frame of `exposure_s` against one of 1 ms: light raises the level far more than dark current
+    can. Without this a dark ladder would measure the light for hours.
+    """
+    shutter.set("closed")
+    short, long = (float(np.median(snap_image(client, detector, ms, f"{name}_{ms:g}ms", stop_event)))
+                   for ms in (1, exposure_s * 1000))
+    rate = (long - short) / exposure_s
+    log(f"dark check, shutter closed: {short:.0f} ADU after 1 ms, {long:.0f} ADU after "
+        f"{exposure_s:g} s, {rate:.2g} ADU/s")
+    if rate > limit_adu_s:
+        raise RuntimeError(f"light reaches the sensor with the shutter closed: {rate:.3g} ADU/s, dark "
+                           f"current stays below {limit_adu_s:g}. Take the beta light out of the "
+                           "turret, close the enclosure, check the turret's shut slot")
+    return rate
+
+
 class ProtocolAcquisition(bp.Acquisition):
     """bp.Acquisition plus actions before a step.
 
     Extra step keys: "prompt" (the operator confirms first), "exchange" (medium; a step without
     "exposure_ms" does only that), "shutter" ("open" / "closed" / "beta"), "auto_exposure"
-    (keyword arguments of `auto_exposure`: finds the longest exposure of the beta ladder), and
-    "exposure_rel" instead of "exposure_ms" (a fraction of that longest exposure). Each action
-    goes to protocol.csv, so the analysis knows when the medium changed.
+    (keyword arguments of `auto_exposure`: finds the longest exposure of the beta ladder),
+    "exposure_rel" instead of "exposure_ms" (a fraction of that longest exposure), and "dark_check"
+    (keyword arguments of `dark_check`: stops the run if the closed shutter lets light through).
+    Each action goes to protocol.csv, so the analysis knows when the medium changed.
     """
 
     def __init__(self, run, client, detector, steps, shutter, fluidics=None, operator=None,
@@ -374,6 +401,13 @@ class ProtocolAcquisition(bp.Acquisition):
                      f"{result['fraction']:.0%} of the range, converged {result['converged']}")
         self.run_folder.update_config(auto_exposure=result)
 
+    def _dark_check(self, step_index, settings):
+        self.state.update(step=step_index, phase="dark check", detail="")
+        rate = dark_check(self.client, self.detector, self.shutter, log=self.run_folder.log,
+                          name=f"{self.run_folder.dir.name}_darkcheck", stop_event=self.stop_event,
+                          **settings)
+        log_protocol(self.run_folder.dir, "dark_check", round(rate, 3), "ADU/s, shutter closed")
+
     def _run_step(self, step_index, step, index):
         d = self.run_folder.dir
         if step.get("prompt"):
@@ -391,6 +425,8 @@ class ProtocolAcquisition(bp.Acquisition):
             raise InterruptedError("stopped")
         if step.get("auto_exposure") is not None:
             self._auto_exposure(step_index, step["auto_exposure"])
+        if step.get("dark_check") is not None:
+            self._dark_check(step_index, step["dark_check"])
         if step.get("exposure_rel"):
             if self.longest_ms is None:
                 raise RuntimeError(f"step '{step['label']}' has a relative exposure but no "
@@ -463,6 +499,21 @@ def calibration_schedule(exposures_ms=None, n_frames=8, n_bias=20, bias_ms=1, re
     return steps
 
 
+def dark_ladder_schedule(exposures_s, n_frames=4, modes=None, limit_adu_s=None):
+    """S1: dark frames at long exposures with the shutter closed, one ladder per camera mode.
+
+    modes: {name: {parameter: value}} (`bp.dark_ladder_steps`), e.g. the ToupTek's low power mode
+    off and on; None: one ladder with the camera as it is. Pass them through `bp.available_modes`
+    first. The camera goes back to its old settings at the end.
+    limit_adu_s: check with two frames first that the closed shutter is dark (`dark_check`).
+    For CMOS cameras: the fit uses the median level, which does not follow the mean of an EMCCD.
+    """
+    check = [] if limit_adu_s is None else [{"label": "dark check",
+                                            "dark_check": {"limit_adu_s": limit_adu_s}}]
+    return check + [{**step, "shutter": "closed"}
+                    for step in bp.dark_ladder_steps(exposures_s, n_frames, modes)]
+
+
 def leaf_schedule(exposure_s, baseline_h, response_h, baseline_medium="water",
                   response_medium="h2o2", dark_every=3, start_darks=2, end_darks=2,
                   darks="interleaved", fill_at_start=True, calibration=None):
@@ -516,11 +567,15 @@ def describe(steps):
             a = s["auto_exposure"]
             lines.append(f"  auto exposure: beta light, {a.get('percentile', 99.5):g} % of the "
                          f"frame at {a.get('target', 0.7):.0%} of the range -> longest exposure")
+        if s.get("dark_check") is not None:
+            lines.append(f"  dark check: stops if the closed shutter passes more than "
+                         f"{s['dark_check']['limit_adu_s']:g} ADU/s")
         n = s.get("n_frames") or 0
+        mode = "".join(f", {k} {v}" for k, v in (s.get("settings") or {}).items())
         if s.get("exposure_ms"):
             total_s += n * s["exposure_ms"] / 1000
             lines.append(f"  {s['label']:10s} {n:3d} x {s['exposure_ms'] / 1000:g} s"
-                         f"  (shutter {s.get('shutter', '-')})")
+                         f"  (shutter {s.get('shutter', '-')}{mode})")
         elif s.get("exposure_rel"):
             relative = True
             lines.append(f"  {s['label']:10s} {n:3d} x {s['exposure_rel']:.3g} x longest"
@@ -528,7 +583,8 @@ def describe(steps):
     counts = {}
     for s in steps:
         if s.get("exposure_ms") or s.get("exposure_rel"):
-            counts[s["label"]] = counts.get(s["label"], 0) + (s.get("n_frames") or 0)
+            label = "dark ladder" if s["label"].startswith("dark_") else s["label"]
+            counts[label] = counts.get(label, 0) + (s.get("n_frames") or 0)
     lines.append(f"  total {sum(counts.values())} frames {counts}, {total_s / 3600:.2f} h of exposure"
                  + (" + the auto-exposed ladder" if relative else ""))
     return "\n".join(lines)
@@ -568,6 +624,11 @@ def new_run(experiment, name, data_root=DATA_ROOT):
     return run
 
 
+def detector_of(client, camera):
+    """The detector of `camera` on this server: the one named in `CAMERAS`, else the first."""
+    return CAMERAS[camera]["detector"] or client.settingsManager.getDetectorNames()[0]
+
+
 def prepare(client, camera, experiment, run_name, dry_run=False, data_root=DATA_ROOT,
             other_servers=(), env_period_s=30, wait=None, **config):
     """New run folder, camera settings by name (read back), environment log, cooldown + settle.
@@ -576,7 +637,7 @@ def prepare(client, camera, experiment, run_name, dry_run=False, data_root=DATA_
     Returns (run, env, detector, preset). Extra keyword arguments go into config.json.
     """
     preset = CAMERAS[camera]
-    detector = preset["detector"] or client.settingsManager.getDetectorNames()[0]
+    detector = detector_of(client, camera)
     run = new_run(experiment, run_name, data_root)
     readback = bp.apply_settings(client, detector, preset["settings"])
     run.log(f"camera read back: {readback}")
@@ -920,7 +981,8 @@ def _group_stacks(run_dir, frames, label, step):
 
 def analyse_calibration(run_dir, cfg):
     """Offset and read noise (bias), photon transfer and linearity (beta light in the infinity
-    space), dark current over the ladder, and the sample-plane reference total."""
+    space), dark current over the ladder and per camera mode (long dark ladder), and the
+    sample-plane reference total."""
     run_dir = Path(run_dir)
     frames = bp.read_table(run_dir / "frames.csv")
     if not frames:
@@ -1016,6 +1078,14 @@ def analyse_calibration(run_dir, cfg):
         if "e_per_adu" in summary:
             summary["dark_current_e_px_s"] = dslope * summary["e_per_adu"]
         summary["dark_note"] = "from the short ladder; S2 dark frames give it at the run exposure"
+
+    long_dark = np.flatnonzero(np.char.startswith(frames["label"].astype(str), "dark_"))
+    if len(long_dark):                           # dark_ladder_schedule: per camera mode
+        ladder_figs, ladders = bp._dark_ladder(run_dir, {"e_per_adu": summary.get("e_per_adu")},
+                                               frames, long_dark, [])
+        warnings += ladders.pop("warnings")
+        summary.update(ladders)
+        figs.update(ladder_figs)
 
     ref_l, ref_d = (_group_stacks(run_dir, frames, lab, step) for lab in ("ref_light", "ref_dark"))
     if ref_l and ref_d:
@@ -1359,16 +1429,19 @@ class Simulator:
     `client`, and `shutter()`, `fluidics()`, `operator` for the hardware.
     """
 
-    CAMERA_MODELS = {   # conversion gain, offset, read noise, dark current, DSNU, EM excess noise
+    # conversion gain, offset, read noise, dark current, DSNU, EM excess noise; low_power_dark: dark
+    # current with low_power on, relative to off (made up: nobody has measured it yet)
+    CAMERA_MODELS = {
         "toupcam": dict(adu_per_e=103.0, offset=1000.0, read_adu=120.0, dark_e_s=0.002,
-                        dsnu=0.6, em=False, full=16383, cic=0.0),
+                        dsnu=0.6, em=False, full=16383, cic=0.0, low_power_dark=0.4),
         "andor": dict(adu_per_e=77.0, offset=500.0, read_adu=60.0, dark_e_s=0.0005,
                       dsnu=0.2, em=True, full=65535, cic=0.005),
     }
 
     def __init__(self, camera="toupcam", shape=(96, 96), seed=None, leaf=True, leaf_e_s=0.05,
                  media={"water": 1.0, "h2o2": 2.0}, afterglow=1.0, afterglow_tau_h=0.25,
-                 beta_e_s=4000.0, throughput=1.0, cosmics_per_px_s=2e-6, offset_drift_adu_h=0.0):
+                 beta_e_s=4000.0, throughput=1.0, cosmics_per_px_s=2e-6, offset_drift_adu_h=0.0,
+                 shut_leak_e_s=0.0):
         self.camera, self.model = camera, self.CAMERA_MODELS[camera]
         self.detector = "SimCam" if camera == "toupcam" else "Andor"
         self.base_uri = f"sim://{camera}"
@@ -1377,8 +1450,11 @@ class Simulator:
         self.media, self.afterglow, self.afterglow_tau_h = dict(media), afterglow, afterglow_tau_h
         self.beta_e_s, self.throughput, self.cosmics = beta_e_s, throughput, cosmics_per_px_s
         self.offset_drift = offset_drift_adu_h
+        self.shut_leak_e_s = shut_leak_e_s          # light that the closed shutter lets through
         self.params = {k: None for p in CAMERAS.values() for k in p["settings"] if k != "binning"}
         self.params["exposure"] = 100
+        if camera == "toupcam":
+            self.params["low_power"] = False
         self.binning, self.temperature, self.exposure_ms = 1, 20.0, 100.0
         self.shutter_state, self.medium, self.source = "open", None, None
         self.clock_s, self.images = 0.0, {}
@@ -1434,9 +1510,12 @@ class Simulator:
         t = self.exposure_ms / 1000
         m = self.model
         self.clock_s += t
-        e = self.dsnu * m["dark_e_s"] * t + m["cic"]
+        dark_e_s = m["dark_e_s"] * (m["low_power_dark"] if self.params.get("low_power") else 1)
+        e = self.dsnu * dark_e_s * t + m["cic"]
         if self.shutter_state == "beta":
             e = e + self.beta * self.beta_e_s * t
+        elif self.shutter_state == "closed":
+            e = e + self.shut_leak_e_s * t
         elif self.shutter_state == "open":
             if self.source == "infinity":
                 e = e + self.beta * self.beta_e_s * t
